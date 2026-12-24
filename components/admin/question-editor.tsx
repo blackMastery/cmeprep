@@ -5,6 +5,12 @@ import Link from "next/link";
 import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Difficulty, Question, QuestionType } from "@/lib/supabase/types";
+import {
+  NGN_FORMAT_LABEL,
+  ngnContentSchema,
+  parseSlotMap,
+  type NgnVersionRow,
+} from "@/lib/ngn-core";
 import type { ExistingOption } from "@/lib/admin/option-diff";
 import type { SubjectOption } from "@/lib/admin/taxonomy";
 import { saveQuestion, type QuestionState } from "@/app/admin/questions/actions";
@@ -28,6 +34,7 @@ export function QuestionEditor({
   question,
   options,
   modelAnswer: initialModelAnswer = null,
+  ngn = null,
   usageCount = 0,
   basePath = "/admin/questions",
   openReportCount = 0,
@@ -37,6 +44,8 @@ export function QuestionEditor({
   options?: ExistingOption[];
   /** OSCE answer key; null for MCQ questions and new drafts. */
   modelAnswer?: string | null;
+  /** Latest version of an NGN item, as stored; null for other types. */
+  ngn?: NgnVersionRow | null;
   usageCount?: number;
   /** The list URL Cancel returns to — /admin and /org/content share it. */
   basePath?: string;
@@ -102,11 +111,27 @@ export function QuestionEditor({
 
   const isMulti = type === "mcq_multi";
   const isOsce = type === "osce";
+  // An NGN question stays one: its item and key are not in this form, and
+  // saveQuestion refuses the change in either direction.
+  const isNgn = question?.type === "ngn";
+  const ngnPreview = useMemo(
+    () =>
+      isNgn
+        ? {
+            content: ngnContentSchema.safeParse(ngn?.content).data ?? null,
+            key: parseSlotMap(ngn?.answer_key),
+          }
+        : null,
+    [isNgn, ngn]
+  );
   const correctCount = rows.filter((r) => r.isCorrect).length;
 
   // What actually gets submitted: OSCE questions carry no options at all —
   // saving a converted question retires every existing option.
-  const submittedRows = useMemo(() => (isOsce ? [] : rows), [isOsce, rows]);
+  const submittedRows = useMemo(
+    () => (isOsce || isNgn ? [] : rows),
+    [isNgn, isOsce, rows]
+  );
 
   const keyWillChange = useMemo(() => {
     if (!options) return false;
@@ -221,10 +246,16 @@ export function QuestionEditor({
                 value={type}
                 onChange={(e) => changeType(e.target.value as QuestionType)}
               >
-                <option value="mcq_single">Single answer</option>
-                <option value="mcq_multi">Multi answer</option>
-                <option value="image_based">Image based</option>
-                <option value="osce">OSCE (open answer)</option>
+                {isNgn ? (
+                  <option value="ngn">NGN</option>
+                ) : (
+                  <>
+                    <option value="mcq_single">Single answer</option>
+                    <option value="mcq_multi">Multi answer</option>
+                    <option value="image_based">Image based</option>
+                    <option value="osce">OSCE (open answer)</option>
+                  </>
+                )}
               </AdminSelect>
 
               <AdminSelect
@@ -269,7 +300,21 @@ export function QuestionEditor({
           </CardContent>
         </Card>
 
-        {isOsce ? (
+        {isNgn ? (
+          <Card className="[--card-spacing:--spacing(5)]">
+            <CardContent>
+              <h2 className="font-display text-lg">
+                {ngnPreview?.content
+                  ? `${NGN_FORMAT_LABEL[ngnPreview.content.format]} item`
+                  : "NGN item"}
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                The choices and answer key can&apos;t be edited here. The
+                preview shows them as stored.
+              </p>
+            </CardContent>
+          </Card>
+        ) : isOsce ? (
           <Card className="[--card-spacing:--spacing(5)]">
             <CardContent className="space-y-1.5">
               <Label htmlFor="modelAnswer">Model answer</Label>
@@ -518,6 +563,7 @@ export function QuestionEditor({
           }))}
           multi={isMulti}
           modelAnswer={isOsce ? modelAnswer : null}
+          ngn={ngnPreview}
         />
       </aside>
     </form>

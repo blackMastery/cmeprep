@@ -6,6 +6,8 @@ import {
   sortForExport,
   toExportRow,
   type ExportableQuestion,
+  isExportable,
+  skippedNote,
 } from "@/lib/admin/export-core";
 import { COLUMNS, OPTION_LETTERS } from "@/lib/admin/import-core";
 import {
@@ -237,5 +239,14 @@ describe("question filters", () => {
         type: ["osce"],
       })
     ).toBe("exam=e1&type=osce");
+  });
+});
+
+describe("NGN questions", () => {
+  it("are left out, and the count says so", () => {
+    const rows = [{ type: "mcq_single" as const }, { type: "ngn" as const }];
+    expect(rows.filter(isExportable)).toEqual([{ type: "mcq_single" }]);
+    expect(skippedNote(1)).toMatch(/^1 NGN question matched/);
+    expect(skippedNote(4)).toMatch(/^4 NGN questions matched/);
   });
 });

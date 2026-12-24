@@ -1,3 +1,4 @@
+import { versionIssue, type NgnVersionRow } from "@/lib/ngn-core";
 import type { QuestionType } from "@/lib/supabase/types";
 
 /**
@@ -22,6 +23,9 @@ export type PublishCandidate = {
   correctCount: number;
   /** A question_model_answers row exists — OSCE's answer key. */
   hasModelAnswer: boolean;
+  /** The latest question_ngn version with its key; null when there is none.
+   * Only read for type 'ngn'. */
+  ngn: NgnVersionRow | null;
 };
 
 /** Human-readable reason this question must not go live, or null if it may. */
@@ -32,6 +36,14 @@ export function publishBlocker(q: PublishCandidate): string | null {
     if (!q.hasModelAnswer)
       return "OSCE questions need a model answer before publishing.";
     return null;
+  }
+
+  // NGN items have no options: what must be sound is the newest version,
+  // which is the one the next paper will pin.
+  if (q.type === "ngn") {
+    if (!q.ngn) return "This NGN question has no content yet.";
+    const issue = versionIssue(q.ngn);
+    return issue ? `Fix the NGN item before publishing: ${issue}.` : null;
   }
 
   const needsMulti = q.type === "mcq_multi";

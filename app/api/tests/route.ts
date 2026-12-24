@@ -27,6 +27,7 @@ import {
   type PlanPrescription,
 } from "@/lib/plan-core";
 import { retryPoolQuestionIds } from "@/lib/plan";
+import { latestNgnVersionNumbers } from "@/lib/ngn";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { shuffle } from "@/lib/scoring";
 import type { OrgAssignment, StudyPlanWeek, TestConfig } from "@/lib/supabase/types";
@@ -389,9 +390,12 @@ export async function POST(request: Request) {
   const { data: candidates, error: qError } = await fetchAllRows((from, to) => {
     let query = admin
       .from("questions")
-      .select("id, subject_id")
+      .select("id, subject_id, type")
       .eq("is_published", true)
       .is("deleted_at", null)
+      // Case items only make sense together and in order, so they are never
+      // dealt one at a time.
+      .is("case_id", null)
       .in("subject_id", subjectIds);
 
     query =
@@ -429,7 +433,7 @@ export async function POST(request: Request) {
   // (pickSessionQuestions, plan-core — the mix rules are unit-tested there).
   // Entirely server-side; the response stays { id }.
   const target = Math.min(numQuestions, candidates.length);
-  const picked =
+  const drawn =
     retryPoolPromise !== null
       ? pickSessionQuestions(
           candidates,
@@ -438,6 +442,36 @@ export async function POST(request: Request) {
           shuffle
         )
       : shuffle(candidates).slice(0, target);
+
+  // ── Pin the version of each NGN item, so editing it later can't change
+  // this paper. One without a version can't be shown or graded; publishing
+  // prevents that, so meeting one means the row was changed by hand.
+  let ngnVersions: Map<string, number>;
+  try {
+    ngnVersions = await latestNgnVersionNumbers(
+      admin,
+      drawn.filter((q) => q.type === "ngn").map((q) => q.id)
+    );
+  } catch (error) {
+    console.error("could not pin NGN versions", error);
+    await refundTrial(consumesTrial, user.id, user.profile.trials_used);
+    return NextResponse.json(
+      { error: "Could not load questions" },
+      { status: 500 }
+    );
+  }
+  const picked = drawn.filter((q) => {
+    const dealable = q.type !== "ngn" || ngnVersions.has(q.id);
+    if (!dealable) console.error("published NGN question has no version", q.id);
+    return dealable;
+  });
+  if (picked.length === 0) {
+    await refundTrial(consumesTrial, user.id, user.profile.trials_used);
+    return NextResponse.json(
+      { error: "Could not load questions" },
+      { status: 500 }
+    );
+  }
 
   // ── Freeze option order per question — in authored (position) order.
   // Explanations reference options by their imported letters ("choice B"),
@@ -513,7 +547,9 @@ export async function POST(request: Request) {
     test_id: test.id,
     question_id: q.id,
     position: index,
+    // NGN items have no options; what they show is the pinned version.
     option_order: optionsByQuestion.get(q.id) ?? [],
+    ngn_version: ngnVersions.get(q.id) ?? null,
   }));
 
   const { error: linkError } = await admin.from("test_questions").insert(rows);

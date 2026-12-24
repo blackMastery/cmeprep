@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { hasResponse, slotMapSchema } from "@/lib/ngn-core";
 import { OSCE_MAX_ANSWER_CHARS } from "@/lib/osce-grading-core";
 import { TUTOR_MAX_QUESTION_CHARS } from "@/lib/tutor-core";
 import {
@@ -86,17 +87,26 @@ export type CreateTestInput = z.infer<typeof createTestSchema>;
  * Carries the selection itself so grading never depends on the autosave
  * PATCH having landed first.
  */
-export const revealAnswerSchema = z.object({
-  questionId: uuid(),
-  selectedOptionIds: z.array(uuid()).min(1, "Select an answer").max(10),
-  timeSpentSec: z.number().int().min(0).max(86_400).optional(),
-});
+export const revealAnswerSchema = z
+  .object({
+    questionId: uuid(),
+    selectedOptionIds: z.array(uuid()).min(1, "Select an answer").max(10).optional(),
+    /** NGN items answer with this instead: slot id → choice ids. */
+    response: slotMapSchema.refine(hasResponse, "Select an answer").optional(),
+    timeSpentSec: z.number().int().min(0).max(86_400).optional(),
+  })
+  .refine(
+    (v) => (v.selectedOptionIds === undefined) !== (v.response === undefined),
+    "Send either the selected options or a response"
+  );
 
 export const saveAnswerSchema = z.object({
   questionId: uuid(),
   selectedOptionIds: z.array(uuid()).max(10),
   /** OSCE staging only; MCQ runners never send it. */
   answerText: z.string().max(OSCE_MAX_ANSWER_CHARS).optional(),
+  /** NGN items only. Whether the item allows it is the route's check. */
+  response: slotMapSchema.nullable().optional(),
   flagged: z.boolean().optional(),
   timeSpentSec: z.number().int().min(0).max(86_400).optional(),
 });
@@ -185,6 +195,7 @@ export const QUESTION_TYPES = [
   "mcq_multi",
   "image_based",
   "osce",
+  "ngn",
 ] as const;
 
 export const questionOptionSchema = z.object({
@@ -231,6 +242,16 @@ export const questionSchema = z
           code: "custom",
           path: ["modelAnswer"],
           message: "Write the model answer",
+        });
+      }
+    } else if (v.type === "ngn") {
+      // The item and its key live in question_ngn versions, which the
+      // publish gate checks; this form only carries the shared fields.
+      if (v.options.length > 0 || v.modelAnswer.length > 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["options"],
+          message: "NGN questions don't take answer options",
         });
       }
     } else if (v.modelAnswer.length > 0) {

@@ -5,6 +5,7 @@ import { translateQuestionSchema } from "@/lib/validation";
 import { getTestForUser, isQuestionRevealed } from "@/lib/tests";
 import { withheldQuestionIds } from "@/lib/results";
 import {
+  isTranslatable,
   resolveTranslationLanguage,
   revealFieldsAllowed,
   TRANSLATION_USER_DAILY_CAP,
@@ -80,7 +81,8 @@ export async function POST(
 
   const admin = createAdminClient();
   // Independent reads in parallel — the exam clock runs while this waits.
-  const [{ data: link }, withheld, enabled, revealed] = await Promise.all([
+  const [{ data: link }, withheld, enabled, revealed, questionRes] =
+    await Promise.all([
     admin
       .from("test_questions")
       .select("question_id")
@@ -93,9 +95,27 @@ export async function POST(
     withheldQuestionIds(admin, [questionId], user.id),
     listEnabledLanguageCodes(),
     isQuestionRevealed(admin, test, questionId),
+    admin
+      .from("questions")
+      .select("type, case_id")
+      .eq("id", questionId)
+      .maybeSingle(),
   ]);
   if (!link || withheld.has(questionId)) {
     return NextResponse.json({ error: "Question not found" }, { status: 404 });
+  }
+
+  if (questionRes.error) {
+    return NextResponse.json({ error: "Could not translate" }, { status: 500 });
+  }
+  if (!questionRes.data || !isTranslatable(questionRes.data)) {
+    return NextResponse.json(
+      {
+        error: "not_translatable",
+        message: "This question is only available in English.",
+      },
+      { status: 400 }
+    );
   }
 
   // ── Which language ───────────────────────────────────────

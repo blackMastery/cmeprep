@@ -101,7 +101,7 @@ export function needsElaboration(
   return report.testId === testId && report.category === null;
 }
 
-/** MCQ only: OSCE stations keep "Report this grade" and get no second
+/** MCQ and NGN: OSCE stations keep "Report this grade" and get no second
  * control. `image_based` is an MCQ with a picture. */
 export function isReportableType(type: QuestionType): boolean {
   return type !== "osce";

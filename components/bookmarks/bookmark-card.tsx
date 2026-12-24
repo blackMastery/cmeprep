@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
+import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { QuestionImage } from "@/components/test/question-image";
 import { QuestionNoteEditor } from "@/components/question-note-editor";
 import { ConfirmSubmit } from "@/components/confirm-dialog";
@@ -148,6 +149,15 @@ function ExpandedDetail({
     <div className="space-y-4">
       {questionImageUrl(row.imagePath) && (
         <QuestionImage src={questionImageUrl(row.imagePath)!} />
+      )}
+
+      {detail.ngn && (
+        <NgnQuestion
+          content={detail.ngn.content}
+          response={row.lastAttempt?.response ?? null}
+          review={detail.ngn.key}
+          disabled
+        />
       )}
 
       <div className="space-y-2.5">

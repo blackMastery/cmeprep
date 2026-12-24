@@ -1,9 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import type { NgnContent, SlotMap } from "@/lib/ngn-core";
 import { questionImageUrl } from "@/lib/storage";
 import { Card, CardContent } from "@/components/ui/card";
 import { AnswerOption } from "@/components/test/answer-option";
+import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { QuestionImage } from "@/components/test/question-image";
 
 const LETTERS = "ABCDEFGH".split("");
@@ -22,6 +24,7 @@ export function QuestionPreview({
   options,
   multi,
   modelAnswer = null,
+  ngn = null,
 }: {
   stem: string;
   imagePath: string | null;
@@ -29,6 +32,8 @@ export function QuestionPreview({
   multi: boolean;
   /** Non-null = OSCE: render the free-text answer box instead of options. */
   modelAnswer?: string | null;
+  /** Non-null = NGN: render the stored item instead of options. */
+  ngn?: { content: NgnContent | null; key: SlotMap | null } | null;
 }) {
   const [showKey, setShowKey] = useState(false);
   const imageUrl = questionImageUrl(imagePath);
@@ -72,7 +77,16 @@ export function QuestionPreview({
             </p>
           )}
 
-          {modelAnswer !== null ? (
+          {ngn !== null ? (
+            <div className="mt-3">
+              <NgnQuestion
+                content={ngn.content}
+                response={null}
+                review={showKey ? ngn.key : null}
+                disabled
+              />
+            </div>
+          ) : modelAnswer !== null ? (
             <div className="mt-3 space-y-2">
               <div className="rounded-lg border border-input bg-card px-3 py-2.5 text-sm text-muted-foreground">
                 Type your answer…

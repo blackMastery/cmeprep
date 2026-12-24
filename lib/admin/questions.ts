@@ -1,6 +1,8 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { NgnVersionRow } from "@/lib/ngn-core";
+import { loadLatestNgnVersions } from "@/lib/ngn";
 import type {
   Difficulty,
   Question,
@@ -193,6 +195,8 @@ export type QuestionForEdit = {
   visibleOptions: ExistingOption[];
   /** OSCE answer key (question_model_answers); null for MCQ types. */
   modelAnswer: string | null;
+  /** Latest NGN version with its key; null for every other type. */
+  ngn: NgnVersionRow | null;
   usageCount: number;
 };
 
@@ -227,6 +231,11 @@ export async function getQuestionForEdit(
         .maybeSingle(),
     ]);
 
+  const ngn =
+    question.type === "ngn"
+      ? ((await loadLatestNgnVersions(admin, [id])).get(id) ?? null)
+      : null;
+
   const all = ((options ?? []) as QuestionOption[]).map((o) => ({
     id: o.id,
     label: o.label,
@@ -240,6 +249,7 @@ export async function getQuestionForEdit(
     options: all,
     visibleOptions: all.filter((o) => !o.deleted_at),
     modelAnswer: modelAnswerRow?.model_answer ?? null,
+    ngn,
     usageCount: count ?? 0,
   };
 }

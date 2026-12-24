@@ -5,7 +5,9 @@ import {
   loadTranslationsFor,
   type CachedTranslation,
 } from "@/lib/translations";
-import type { TranslationSource } from "@/lib/translation-core";
+import { isTranslatable, type TranslationSource } from "@/lib/translation-core";
+import { isAnswered, type NgnContent, type SlotMap } from "@/lib/ngn-core";
+import { loadNgnItems } from "@/lib/ngn";
 import type { Points } from "@/lib/credit-core";
 import { creditOf, meanCredit } from "@/lib/scoring";
 import { attemptPoints } from "@/lib/tests";
@@ -26,6 +28,11 @@ export type ReviewQuestion = {
   subjectName: string;
   options: { id: string; label: string; isCorrect: boolean }[];
   selectedOptionIds: string[];
+  /** NGN only: the item as dealt, its key, and the graded response. Null
+   * when withheld, like the options. */
+  ngn: { content: NgnContent; key: SlotMap; response: SlotMap | null } | null;
+  /** False hides the Translate button (see isTranslatable). */
+  translatable: boolean;
   /** OSCE only: the graded free-text answer (from attempts). */
   answerText: string | null;
   /** OSCE only: the admin-authored answer key. */
@@ -72,6 +79,7 @@ type QuestionRow = {
   difficulty: Difficulty;
   image_path: string | null;
   explanation: string;
+  case_id: string | null;
   subjects: { name: string } | null;
 };
 
@@ -135,18 +143,22 @@ export async function getTestResults(
 
   const { data: links } = await admin
     .from("test_questions")
-    .select("question_id, position, option_order")
+    .select("question_id, position, option_order, ngn_version")
     .eq("test_id", test.id)
     .order("position");
 
   const questionIds = (links ?? []).map((l) => l.question_id);
 
-  const [{ data: questions }, { data: options }, { data: attempts }] =
-    await Promise.all([
+  const [
+    { data: questions },
+    { data: options },
+    { data: attempts },
+    ngnItems,
+  ] = await Promise.all([
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
         )
         .in("id", questionIds.length > 0 ? questionIds : [""]),
       // position/deleted_at feed the translation hash's live option set.
@@ -157,10 +169,11 @@ export async function getTestResults(
       admin
         .from("attempts")
         .select(
-          "question_id, selected_option_ids, answer_text, is_correct, points_earned, points_possible"
+          "question_id, selected_option_ids, response, answer_text, is_correct, points_earned, points_possible"
         )
         .eq("test_id", test.id)
         .eq("user_id", userId),
+      loadNgnItems(admin, links ?? []),
     ]);
 
   // Model answers exist only for OSCE questions; skip the query entirely on
@@ -226,6 +239,7 @@ export async function getTestResults(
     const selected = attempt?.selected_option_ids ?? [];
     const withheld = withheldIds.has(q.id);
     const translated = translations.get(q.id) ?? null;
+    const ngnItem = ngnItems.get(q.id);
 
     return [
       {
@@ -247,6 +261,15 @@ export async function getTestResults(
                 : [];
             }),
         selectedOptionIds: selected,
+        ngn:
+          ngnItem && !withheld
+            ? {
+                content: ngnItem.content,
+                key: ngnItem.key,
+                response: attempt?.response ?? null,
+              }
+            : null,
+        translatable: isTranslatable(q),
         answerText: withheld ? null : (attempt?.answer_text ?? null),
         modelAnswer: withheld ? null : (modelAnswerById.get(q.id) ?? null),
         isCorrect: attempt?.is_correct ?? false,
@@ -254,7 +277,10 @@ export async function getTestResults(
         // OSCE: an attempts row exists exactly when the station was graded —
         // selected_option_ids is always empty there, so length would paint
         // every graded station "Not answered".
-        answered: q.type === "osce" ? attempt !== undefined : selected.length > 0,
+        answered:
+          q.type === "osce"
+            ? attempt !== undefined
+            : isAnswered(q, { selected, response: attempt?.response }),
         withheld,
         // The org's translation leaves with the member, like its stem.
         translation: withheld ? null : translated,

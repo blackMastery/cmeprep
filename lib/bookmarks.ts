@@ -3,6 +3,9 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { QuestionType } from "@/lib/supabase/types";
+import type { NgnContent, SlotMap } from "@/lib/ngn-core";
+import { loadNgnItems } from "@/lib/ngn";
+import type { NgnItem } from "@/lib/scoring";
 import { openReportsFor } from "@/lib/question-reports";
 
 export const BOOKMARKS_PAGE_SIZE = 20;
@@ -29,6 +32,8 @@ export type BookmarkRow = {
     answeredAt: string;
     isCorrect: boolean;
     selectedOptionIds: string[];
+    /** NGN only. */
+    response: SlotMap | null;
   } | null;
   /**
    * Options (with correctness) + explanation — present ONLY when the user has
@@ -38,6 +43,8 @@ export type BookmarkRow = {
    */
   detail: {
     options: BookmarkDetailOption[];
+    /** NGN only: the version last attempted, with its key. */
+    ngn: { content: NgnContent; key: SlotMap } | null;
     explanation: string;
   } | null;
 };
@@ -109,7 +116,9 @@ export async function getBookmarksPage(
       .in("question_id", questionIds),
     supabase
       .from("attempts")
-      .select("question_id, selected_option_ids, is_correct, answered_at")
+      .select(
+        "question_id, test_id, selected_option_ids, response, is_correct, answered_at"
+      )
       .eq("user_id", userId)
       .in("question_id", questionIds)
       .order("answered_at", { ascending: false }),
@@ -123,7 +132,7 @@ export async function getBookmarksPage(
   // Rows are newest-first; keep the first (latest) attempt per question.
   const latestAttempt = new Map<
     string,
-    { answeredAt: string; isCorrect: boolean; selectedOptionIds: string[] }
+    NonNullable<BookmarkRow["lastAttempt"]> & { testId: string | null }
   >();
   for (const a of attempts ?? []) {
     if (!latestAttempt.has(a.question_id)) {
@@ -131,6 +140,8 @@ export async function getBookmarksPage(
         answeredAt: a.answered_at,
         isCorrect: a.is_correct,
         selectedOptionIds: (a.selected_option_ids ?? []) as string[],
+        response: a.response,
+        testId: a.test_id,
       });
     }
   }
@@ -144,6 +155,7 @@ export async function getBookmarksPage(
     .map((b) => b.question_id);
   const optionsByQuestion = new Map<string, BookmarkDetailOption[]>();
   const explanationByQuestion = new Map<string, string>();
+  let ngnItems = new Map<string, NgnItem>();
   if (attemptedIds.length > 0) {
     const admin = createAdminClient();
     const [{ data: options }, { data: explanations }] = await Promise.all([
@@ -155,6 +167,27 @@ export async function getBookmarksPage(
         .order("position", { ascending: true }),
       admin.from("questions").select("id, explanation").in("id", attemptedIds),
     ]);
+
+    // The version last attempted, so the stored response lines up with it.
+    const attemptedNgn = bookmarks
+      .filter((b) => b.questions?.type === "ngn" && latestAttempt.has(b.question_id))
+      .map((b) => b.question_id);
+    if (attemptedNgn.length > 0) {
+      const { data: dealt } = await admin
+        .from("test_questions")
+        .select("test_id, question_id, ngn_version")
+        .in("question_id", attemptedNgn)
+        .in(
+          "test_id",
+          attemptedNgn.flatMap((id) => latestAttempt.get(id)?.testId ?? [])
+        );
+      ngnItems = await loadNgnItems(
+        admin,
+        (dealt ?? []).filter(
+          (d) => latestAttempt.get(d.question_id)?.testId === d.test_id
+        )
+      );
+    }
 
     for (const q of explanations ?? []) {
       explanationByQuestion.set(q.id, q.explanation);
@@ -172,6 +205,7 @@ export async function getBookmarksPage(
     const q = b.questions;
     const attempt = latestAttempt.get(b.question_id) ?? null;
     const options = optionsByQuestion.get(b.question_id);
+    const ngnItem = ngnItems.get(b.question_id);
 
     return {
       questionId: b.question_id,
@@ -183,13 +217,23 @@ export async function getBookmarksPage(
       subjectName: q?.subjects?.name ?? "",
       note: noteByQuestion.get(b.question_id) ?? null,
       reported: reportedIds.has(b.question_id),
-      lastAttempt: attempt,
+      lastAttempt: attempt && {
+        answeredAt: attempt.answeredAt,
+        isCorrect: attempt.isCorrect,
+        selectedOptionIds: attempt.selectedOptionIds,
+        response: attempt.response,
+      },
       // OSCE questions have no options — an attempt alone unlocks their
       // explanation (the model answer stays server-side, deliberately).
       detail:
-        q && attempt && (q.type === "osce" || (options && options.length > 0))
+        q &&
+        attempt &&
+        (q.type === "osce" || ngnItem || (options && options.length > 0))
           ? {
               options: options ?? [],
+              ngn: ngnItem
+                ? { content: ngnItem.content, key: ngnItem.key }
+                : null,
               explanation: explanationByQuestion.get(b.question_id) ?? "",
             }
           : null,

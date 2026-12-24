@@ -7,12 +7,16 @@ import {
   type CachedTranslation,
 } from "@/lib/translations";
 import {
+  isTranslatable,
   revealFieldsAllowed,
   type TranslationSource,
 } from "@/lib/translation-core";
 import type { Points } from "@/lib/credit-core";
+import { responseIssue, type NgnContent, type SlotMap } from "@/lib/ngn-core";
+import { loadNgnContent, loadNgnItems } from "@/lib/ngn";
 import {
   correctOptionsInTest,
+  gradeNgn,
   gradeSelection,
   scoreOsceOutcomes,
   scoreTest,
@@ -36,6 +40,8 @@ export type TakeReveal = {
   points?: Points | null;
   /** Empty for OSCE stations — their answer key is modelAnswer. */
   correctOptionIds: string[];
+  /** NGN only: slot id → correct choice ids. */
+  answerKey?: SlotMap | null;
   explanation: string;
   /** OSCE only: the admin-authored answer key, served once graded. */
   modelAnswer?: string;
@@ -68,6 +74,13 @@ export type TakeQuestion = {
   /** Options in the order frozen for this test. Never includes correctness. */
   options: { id: string; label: string }[];
   selectedOptionIds: string[];
+  /** NGN only: the version of the item this paper was dealt. The answer key
+   * is never part of it; that travels inside `reveal`. */
+  ngn: NgnContent | null;
+  /** NGN only: the staged (or graded) response. */
+  response: SlotMap | null;
+  /** False hides the Translate button (see isTranslatable). */
+  translatable: boolean;
   /** OSCE only: staged (or graded) free text. Null on MCQ questions. */
   answerText: string | null;
   flagged: boolean;
@@ -94,6 +107,7 @@ type QuestionRow = {
   image_path: string | null;
   /** Server-side only — feeds the translation hash, never the client. */
   explanation: string;
+  case_id: string | null;
   subjects: { name: string } | null;
 };
 
@@ -136,7 +150,7 @@ export async function getTakeState(
 
   const { data: links } = await admin
     .from("test_questions")
-    .select("question_id, position, option_order")
+    .select("question_id, position, option_order, ngn_version")
     .eq("test_id", testId)
     .order("position");
 
@@ -146,12 +160,16 @@ export async function getTakeState(
 
   const questionIds = links.map((l) => l.question_id);
 
-  const [{ data: questions }, { data: options }, { data: answers }] =
-    await Promise.all([
+  const [
+    { data: questions },
+    { data: options },
+    { data: answers },
+    ngnByQuestion,
+  ] = await Promise.all([
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
         )
         .in("id", questionIds),
       // Retired options included: the frozen option_order may still name
@@ -163,9 +181,10 @@ export async function getTakeState(
       admin
         .from("test_answers")
         .select(
-          "question_id, selected_option_ids, answer_text, flagged, revealed_at"
+          "question_id, selected_option_ids, response, answer_text, flagged, revealed_at"
         )
         .eq("test_id", testId),
+      loadNgnContent(admin, links),
     ]);
 
   const questionById = new Map(
@@ -223,6 +242,9 @@ export async function getTakeState(
         // selection, but it can never touch the attempt.
         selectedOptionIds:
           reveal?.selectedOptionIds ?? answer?.selected_option_ids ?? [],
+        ngn: ngnByQuestion.get(link.question_id) ?? null,
+        response: reveal?.response ?? answer?.response ?? null,
+        translatable: isTranslatable(q),
         answerText: osceReveal?.answerText ?? answer?.answer_text ?? null,
         flagged: answer?.flagged ?? false,
         // A reveal object exists exactly when the loaders established the
@@ -233,6 +255,7 @@ export async function getTakeState(
               isCorrect: reveal.isCorrect,
               points: reveal.points,
               correctOptionIds: reveal.correctOptionIds,
+              answerKey: reveal.answerKey,
               explanation: reveal.explanation,
               ...translatedRevealFields(
                 translated,
@@ -349,6 +372,13 @@ export function attemptPoints(row: {
     : { earned: row.points_earned, possible: row.points_possible };
 }
 
+/** Reveal data plus the graded answer; the answer is undefined when the
+ * attempts row is missing and the staged one stands. */
+type RevealedAnswer = TakeReveal & {
+  selectedOptionIds: string[] | undefined;
+  response: SlotMap | null | undefined;
+};
+
 /**
  * The ONE sanctioned exception to "correctness never reaches an in-progress
  * client": a TUTOR-mode question whose answer the reveal endpoint has graded
@@ -359,19 +389,19 @@ export function attemptPoints(row: {
 async function loadRevealData(
   admin: ReturnType<typeof createAdminClient>,
   test: Test,
-  links: { question_id: string; option_order: string[] }[],
+  links: {
+    question_id: string;
+    option_order: string[];
+    ngn_version: number | null;
+  }[],
   answers: {
     question_id: string;
     selected_option_ids: string[];
+    response: SlotMap | null;
     revealed_at: string | null;
   }[]
-): Promise<
-  Map<string, TakeReveal & { selectedOptionIds: string[] | undefined }>
-> {
-  const revealed = new Map<
-    string,
-    TakeReveal & { selectedOptionIds: string[] | undefined }
-  >();
+): Promise<Map<string, RevealedAnswer>> {
+  const revealed = new Map<string, RevealedAnswer>();
   if (test.mode !== "tutor") return revealed;
 
   const revealedRows = answers.filter((a) => a.revealed_at !== null);
@@ -380,13 +410,21 @@ async function loadRevealData(
   const stagedSelection = new Map(
     revealedRows.map((a) => [a.question_id, a.selected_option_ids])
   );
+  const stagedResponse = new Map(
+    revealedRows.map((a) => [a.question_id, a.response])
+  );
+  const isRevealed = new Set(revealedIds);
 
-  const [{ data: attempts }, { data: questions }, { data: correctOptions }] =
-    await Promise.all([
+  const [
+    { data: attempts },
+    { data: questions },
+    { data: correctOptions },
+    ngnItems,
+  ] = await Promise.all([
       admin
         .from("attempts")
         .select(
-          "question_id, selected_option_ids, is_correct, points_earned, points_possible"
+          "question_id, selected_option_ids, response, is_correct, points_earned, points_possible"
         )
         .eq("test_id", test.id)
         .in("question_id", revealedIds),
@@ -399,6 +437,11 @@ async function loadRevealData(
         .select("id, question_id")
         .in("question_id", revealedIds)
         .eq("is_correct", true),
+      // Keys for the revealed items ONLY, never the rest of the paper.
+      loadNgnItems(
+        admin,
+        links.filter((l) => isRevealed.has(l.question_id))
+      ),
     ]);
 
   const attemptByQuestion = new Map(
@@ -430,19 +473,25 @@ async function loadRevealData(
     // paints a genuinely correct answer as "Incorrect" while rendering its
     // options all-green, and disagrees with the healed final score.
     const attempt = attemptByQuestion.get(questionId);
+    const ngnItem = ngnItems.get(questionId);
     const graded = attempt
       ? { isCorrect: attempt.is_correct, points: attemptPoints(attempt) }
-      : gradeSelection(
-          test.scoring_profile,
-          typeById.get(questionId),
-          stagedSelection.get(questionId) ?? [],
-          correctOptionIds
-        );
+      : ngnItem
+        ? gradeNgn(ngnItem, stagedResponse.get(questionId) ?? null)
+        : gradeSelection(
+            test.scoring_profile,
+            typeById.get(questionId),
+            stagedSelection.get(questionId) ?? [],
+            correctOptionIds
+          );
     revealed.set(questionId, {
-      ...graded,
+      isCorrect: graded.isCorrect,
+      points: graded.points,
       correctOptionIds,
+      answerKey: ngnItem?.key ?? null,
       explanation: explanationById.get(questionId) ?? "",
       selectedOptionIds: attempt?.selected_option_ids,
+      response: attempt?.response,
     });
   }
 
@@ -546,16 +595,18 @@ export async function finalizeTest(
       // option_order is needed, not just question_id — see correctOptionsInTest.
       admin
         .from("test_questions")
-        .select("question_id, option_order")
+        .select("question_id, option_order, ngn_version")
         .eq("test_id", testId),
       admin
         .from("test_answers")
-        .select("question_id, selected_option_ids, time_spent_sec, revealed_at")
+        .select(
+          "question_id, selected_option_ids, response, time_spent_sec, revealed_at"
+        )
         .eq("test_id", testId),
       revealedOnly
         ? admin
             .from("attempts")
-            .select("question_id, selected_option_ids, is_correct")
+            .select("question_id, selected_option_ids, response, is_correct")
             .eq("test_id", testId)
         : Promise.resolve({ data: null }),
     ]);
@@ -577,6 +628,7 @@ export async function finalizeTest(
   const [
     { data: correctOptions, error: keyError },
     { data: types, error: typesError },
+    ngnItems,
   ] = await Promise.all([
     admin
       .from("question_options")
@@ -584,6 +636,9 @@ export async function finalizeTest(
       .in("question_id", questionIds)
       .eq("is_correct", true),
     admin.from("questions").select("id, type").in("id", questionIds),
+    // The versions this paper was dealt; throws rather than grade without
+    // the key, like the two reads above.
+    loadNgnItems(admin, links ?? []),
   ]);
   // Grading against a failed read would permanently record wrong verdicts.
   if (keyError || typesError) {
@@ -615,20 +670,44 @@ export async function finalizeTest(
         a.selected_option_ids,
     ])
   );
+  // The same precedence for NGN responses. `??` would be wrong here: a graded
+  // null must not fall back to a staged response.
+  const attemptResponse = new Map<string, SlotMap | null>(
+    (revealAttempts ?? []).map((a) => [a.question_id, a.response])
+  );
+  const responses = new Map<string, SlotMap | null>(
+    staged.map((a) => [
+      a.question_id,
+      tutor && attemptResponse.has(a.question_id)
+        ? attemptResponse.get(a.question_id)!
+        : a.response,
+    ])
+  );
   const timeByQuestion = new Map<string, number>(
     staged.map((a) => [a.question_id, a.time_spent_sec ?? 0])
   );
 
-  const scoreQuestions = questionIds.map((id) => ({
-    questionId: id,
-    type: typeById.get(id),
-    // Score against the paper the student actually sat, not the question as
-    // it looks now — an admin may have edited it since.
-    correctOptionIds: correctOptionsInTest(
-      correctByQuestion.get(id) ?? [],
-      frozenByQuestion.get(id) ?? []
-    ),
-  }));
+  const scoreQuestions = questionIds.map((id) => {
+    const ngnItem = ngnItems.get(id);
+    const response = responses.get(id) ?? null;
+    if (ngnItem && response) {
+      const issue = responseIssue(ngnItem.content, response);
+      // Scored as blank (gradeNgn). Autosave refuses these, so one here is
+      // worth knowing about, but not worth losing the whole submit over.
+      if (issue) console.error("invalid NGN response", testId, id, issue);
+    }
+    return {
+      questionId: id,
+      type: typeById.get(id),
+      // Score against the paper the student actually sat, not the question as
+      // it looks now — an admin may have edited it since.
+      correctOptionIds: correctOptionsInTest(
+        correctByQuestion.get(id) ?? [],
+        frozenByQuestion.get(id) ?? []
+      ),
+      ...(ngnItem ? { ngn: { ...ngnItem, response } } : {}),
+    };
+  });
 
   // The paper's own frozen profile, never the exam's current one.
   const profile = test.scoring_profile;
@@ -659,6 +738,7 @@ export async function finalizeTest(
       user_id: userId,
       question_id: q.questionId,
       selected_option_ids: q.selectedOptionIds,
+      response: q.response,
       is_correct: q.isCorrect,
       points_earned: q.points?.earned ?? null,
       points_possible: q.points?.possible ?? null,

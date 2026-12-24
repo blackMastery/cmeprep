@@ -124,6 +124,27 @@ Every grading path goes through `gradeSelection` in `lib/scoring.ts`; the
 paper score is the mean credit per question. Client Components describe a
 verdict with `lib/credit-core.ts`.
 
+### NGN items (Next Generation NCLEX)
+
+`questions.type = 'ngn'` covers six formats (`question_ngn.format`), in any
+exam. The item lives in `question_ngn` and its key in `question_ngn_keys`,
+both service-role only. **Versions are immutable**: an edit inserts version
+n+1, and `test_questions.ngn_version` pins the one a paper was dealt, so read
+the pinned version for a paper and the latest only for the editor and publish
+gate. A response and a key are both a `SlotMap` (slot id → choice ids).
+`lib/ngn-core.ts` is client-safe and owns the shapes and `responseIssue` /
+`keyIssue`; it must never hold keys or scoring. `lib/ngn.ts` loads:
+`loadNgnContent` for in-progress papers (never touches the key table),
+`loadNgnItems` (with keys) only for grading, revealed tutor questions and
+finished papers. Validate a response before scoring it: an over-picked slot
+would earn full marks under `zero_one`. NGN always earns partial credit,
+whatever the scoring profile. Use `isAnswered()` instead of checking
+`selected.length`, which is always 0 for these. Case items
+(`questions.case_id`) are never dealt individually. NGN and case items are
+not translatable (`isTranslatable`) and NGN is left out of the spreadsheet
+export. The screens share `components/test/ngn/ngn-question.tsx`; pass it
+`review` (the key) only once the server has served it.
+
 ### Exam documents are paid-only
 
 `exam_documents` is deny-all to client roles and its bucket is private, so the

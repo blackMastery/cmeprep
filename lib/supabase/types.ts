@@ -6,10 +6,18 @@
  *   npx supabase gen types typescript --local > lib/supabase/types.ts
  */
 
+import type { ScoringRule, SlotMap } from "@/lib/ngn-core";
 import type { QuestionTranslationRow } from "@/supabase/functions/_shared/translation-core";
 
 export type UserRole = "trial" | "student" | "admin";
-export type QuestionType = "mcq_single" | "mcq_multi" | "image_based" | "osce";
+/** 'ngn' covers every Next Generation NCLEX format; which one is
+ * question_ngn.format. */
+export type QuestionType =
+  | "mcq_single"
+  | "mcq_multi"
+  | "image_based"
+  | "osce"
+  | "ngn";
 export type Difficulty = "easy" | "medium" | "hard";
 export type TestStatus = "in_progress" | "submitted" | "abandoned";
 /** text + check constraint in Postgres, NOT a pg enum (payments precedent).
@@ -124,6 +132,51 @@ export type Question = Timestamps & {
    * question-report pick split's boundary. updated_at moves on publish
    * toggles too and would wipe the evidence that a fix landed. */
   content_updated_at: string | null;
+  /** Set together: which case study this is an item of, and where (1–6). */
+  case_id: string | null;
+  case_position: number | null;
+};
+
+/** Service-role only, like everything else NGN: case content is the exam's. */
+export type CaseStudy = Timestamps & {
+  id: string;
+  exam_id: string;
+  /** The author's id, e.g. 'CS-01'; unique per exam among live cases. */
+  ref: string;
+  title: string;
+  is_published: boolean;
+  created_by: string | null;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type CaseExhibit = {
+  id: string;
+  case_id: string;
+  /** The panel shows from this item (1–6) onward. */
+  visible_from: number;
+  position: number;
+  title: string;
+  body_md: string;
+};
+
+/** One immutable version of an NGN item. An edit inserts version n+1. */
+export type QuestionNgn = Timestamps & {
+  question_id: string;
+  version: number;
+  /** text + check constraint; 'numeric' is reserved for dosage items. */
+  format: string;
+  scoring_rule: ScoringRule;
+  cause_slot: string | null;
+  /** NgnContent (lib/ngn-core.ts); parse before use. */
+  content: unknown;
+};
+
+/** The answer key, apart from the content so no content query can carry it. */
+export type QuestionNgnKey = {
+  question_id: string;
+  version: number;
+  answer_key: unknown;
 };
 
 export type QuestionOption = Timestamps & {
@@ -185,6 +238,8 @@ export type TestQuestion = {
   question_id: string;
   position: number;
   option_order: string[];
+  /** NGN only: the version dealt, so a later edit can't change this paper. */
+  ngn_version: number | null;
 };
 
 export type TestAnswer = {
@@ -193,6 +248,8 @@ export type TestAnswer = {
   selected_option_ids: string[];
   /** OSCE only: the staged free-text answer. Null on MCQ rows. */
   answer_text: string | null;
+  /** NGN only: slot id → chosen choice ids. */
+  response: SlotMap | null;
   flagged: boolean;
   time_spent_sec: number;
   /** Tutor/OSCE only: set once by the reveal/grade endpoint, never cleared.
@@ -210,6 +267,8 @@ export type Attempt = {
   /** OSCE only: the graded free-text answer, immutable like the verdict.
    * Review reads this (never test_answers). Null on MCQ rows. */
   answer_text: string | null;
+  /** NGN only: the graded response, immutable like the verdict. */
+  response: SlotMap | null;
   /** True only at full credit. */
   is_correct: boolean;
   /** Partial credit. Both null on standard-profile rows and all history. */
@@ -1186,6 +1245,10 @@ export type Database = {
       questions: Table<Question>;
       question_options: Table<QuestionOption>;
       question_model_answers: Table<QuestionModelAnswer>;
+      question_ngn: Table<QuestionNgn>;
+      question_ngn_keys: Table<QuestionNgnKey>;
+      case_studies: Table<CaseStudy>;
+      case_exhibits: Table<CaseExhibit>;
       osce_grading_events: Table<OsceGradingEvent>;
       osce_grade_reports: Table<OsceGradeReport>;
       question_reports: Table<QuestionReport>;

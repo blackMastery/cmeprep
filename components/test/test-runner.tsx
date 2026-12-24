@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Loader2,
 } from "lucide-react";
+import { isAnswered, type SlotMap } from "@/lib/ngn-core";
 import type { TakeState } from "@/lib/tests";
 import type { OpenReport } from "@/lib/question-reports";
 import { cn } from "@/lib/utils";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AnswerOption } from "@/components/test/answer-option";
+import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { TranslateControl } from "@/components/test/translate-control";
 import { TranslationNotice } from "@/components/test/translation-notice";
 import { TranslationChrome } from "@/components/test/translation-chrome";
@@ -70,7 +72,7 @@ export function TestRunner({
 
   const [index, setIndex] = useState(() => {
     const firstUnanswered = questions.findIndex(
-      (q) => q.selectedOptionIds.length === 0
+      (q) => !isAnswered(q, { selected: q.selectedOptionIds, response: q.response })
     );
     return firstUnanswered === -1 ? 0 : firstUnanswered;
   });
@@ -143,6 +145,24 @@ export function TestRunner({
     [accrueTime, current, scheduleSave, setAnswers]
   );
 
+  const respond = useCallback(
+    (response: SlotMap) => {
+      if (!current) return;
+      setAnswers((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(current.questionId) ?? {
+          selected: [],
+          flagged: false,
+        };
+        next.set(current.questionId, { ...existing, response });
+        return next;
+      });
+      accrueTime(current.questionId);
+      scheduleSave(current.questionId);
+    },
+    [accrueTime, current, scheduleSave, setAnswers]
+  );
+
   const toggleFlag = useCallback(() => {
     if (!current) return;
     setAnswers((prev) => {
@@ -192,7 +212,8 @@ export function TestRunner({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
+      // Radios and selects included: they use letters and arrows themselves.
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
 
       if (e.key === "ArrowRight") go(index + 1);
       else if (e.key === "ArrowLeft") go(index - 1);
@@ -201,7 +222,7 @@ export function TestRunner({
       // can never start a paid request.
       else if (e.key.toLowerCase() === "t") {
         if (current) toggleTranslation(current.questionId);
-      } else {
+      } else if (current?.type !== "ngn") {
         const pos = LETTERS.indexOf(e.key.toUpperCase());
         if (pos >= 0 && current && pos < current.options.length) {
           select(current.options[pos].id);
@@ -218,7 +239,7 @@ export function TestRunner({
         const a = answers.get(q.questionId);
         return {
           index: i,
-          answered: (a?.selected.length ?? 0) > 0,
+          answered: isAnswered(q, a),
           flagged: a?.flagged ?? false,
         };
       }),
@@ -309,7 +330,9 @@ export function TestRunner({
             {/* The right-hand cluster keeps its alignment whether or not the
                 Translate control renders (it doesn't when no language is on). */}
             <span className="ml-auto flex items-center gap-2">
-              <TranslateControl api={translation} questionId={current.questionId} />
+              {current.translatable && (
+                <TranslateControl api={translation} questionId={current.questionId} />
+              )}
               <Button
                 variant="ghost"
                 size="sm"
@@ -358,6 +381,17 @@ export function TestRunner({
             <p className="mt-3 text-sm font-medium text-primary">
               Select all that apply.
             </p>
+          )}
+
+          {current.type === "ngn" && (
+            <div className="mt-6">
+              <NgnQuestion
+                key={current.questionId}
+                content={current.ngn}
+                response={answer?.response ?? null}
+                onChange={respond}
+              />
+            </div>
           )}
 
           <div className="mt-6 space-y-3">

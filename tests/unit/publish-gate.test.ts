@@ -8,6 +8,7 @@ function candidate(overrides: Partial<PublishCandidate> = {}): PublishCandidate 
     optionCount: 4,
     correctCount: 1,
     hasModelAnswer: false,
+    ngn: null,
     ...overrides,
   };
 }
@@ -123,6 +124,47 @@ describe("publishBlocker", () => {
           })
         )
       ).toBeNull();
+    });
+  });
+
+  describe("ngn", () => {
+    const version = {
+      format: "matrix",
+      scoring_rule: "zero_one" as const,
+      cause_slot: null,
+      content: {
+        format: "matrix",
+        rows: [{ id: "r1", label: "Fever" }],
+        columns: [
+          { id: "c1", label: "Expected" },
+          { id: "c2", label: "Unexpected" },
+        ],
+      },
+      answer_key: { r1: ["c2"] },
+    };
+    const ngn = (over: Partial<PublishCandidate> = {}) =>
+      candidate({ type: "ngn", optionCount: 0, correctCount: 0, ngn: version, ...over });
+
+    it("clears an item with a valid version, without any options", () => {
+      expect(publishBlocker(ngn())).toBeNull();
+    });
+
+    it("blocks a question that has no version", () => {
+      expect(publishBlocker(ngn({ ngn: null }))).toMatch(/no content/);
+    });
+
+    it("blocks an incomplete, missing or impossible key", () => {
+      for (const answer_key of [{}, null, { r1: ["c1", "c2"] }, { r1: ["zz"] }]) {
+        expect(publishBlocker(ngn({ ngn: { ...version, answer_key } }))).toMatch(
+          /^Fix the NGN item/
+        );
+      }
+    });
+
+    it("blocks a format column that disagrees with the content", () => {
+      expect(publishBlocker(ngn({ ngn: { ...version, format: "bowtie" } }))).toMatch(
+        /format/
+      );
     });
   });
 });

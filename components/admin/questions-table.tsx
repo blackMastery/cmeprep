@@ -34,6 +34,7 @@ const TYPE_LABEL: Record<string, string> = {
   mcq_multi: "Multi",
   image_based: "Image",
   osce: "OSCE",
+  ngn: "NGN",
 };
 
 export function QuestionsTable({
@@ -226,8 +227,8 @@ function QuestionCard({
 /** Correct/total with a warning when the answer key can't be valid. */
 function OptionCount({ row }: { row: QuestionListRow }) {
   // OSCE questions have no options — their key is the model answer, which
-  // the publish gate checks instead.
-  if (row.type === "osce") {
+  // the publish gate checks instead. NGN items keep theirs in versions.
+  if (row.type === "osce" || row.type === "ngn") {
     return <span className="text-muted-foreground">—</span>;
   }
   const keyLooksWrong =

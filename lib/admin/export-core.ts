@@ -33,10 +33,26 @@ export const EXPORT_ID_BATCH = 150;
 
 export const EXPORT_SHEET_NAME = "Questions";
 
+/** NGN items don't fit the template's option columns, so they never reach the
+ * mapper; the workbook says how many were left out (skippedNote). */
+export type ExportableType = Exclude<QuestionType, "ngn">;
+
+export function isExportable<T extends { type: QuestionType }>(
+  row: T
+): row is T & { type: ExportableType } {
+  return row.type !== "ngn";
+}
+
+export function skippedNote(count: number): string {
+  return count === 1
+    ? "1 NGN question matched but is not in this file: NGN formats can't be exported to this sheet."
+    : `${count} NGN questions matched but are not in this file: NGN formats can't be exported to this sheet.`;
+}
+
 /** What the server hands the mapper — joined taxonomy names, live options, OSCE key. */
 export type ExportableQuestion = {
   id: string;
-  type: QuestionType;
+  type: ExportableType;
   difficulty: Difficulty;
   stem: string;
   explanation: string;
@@ -89,7 +105,7 @@ export const EXPORT_COLUMNS: readonly ColumnDef[] = [
  * number of correct options, with the picture riding the Image column.
  */
 export function exportTypeValue(
-  type: QuestionType,
+  type: ExportableType,
   correctCount: number
 ): "single" | "multi" | "osce" {
   if (type === "osce") return "osce";

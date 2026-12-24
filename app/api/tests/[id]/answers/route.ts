@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { saveAnswersSchema } from "@/lib/validation";
+import { responseIssue } from "@/lib/ngn-core";
+import { loadNgnContent } from "@/lib/ngn";
 import { getTestForUser, isExpired, SUBMIT_GRACE_SEC } from "@/lib/tests";
 
 /**
@@ -43,7 +45,7 @@ export async function PATCH(
 
   // Only accept answers for questions that actually belong to this test.
   const [{ data: links }, revealedRes] = await Promise.all([
-    admin.from("test_questions").select("question_id").eq("test_id", id),
+    admin.from("test_questions").select("question_id, ngn_version").eq("test_id", id),
     // Tutor/OSCE only — exam rows can never be revealed, so exam autosaves
     // (the hottest write path) skip the extra query. Best-effort filter: the
     // rare reveal landing between this read and the upsert can still clobber
@@ -61,12 +63,43 @@ export async function PATCH(
   const allowed = new Set((links ?? []).map((l) => l.question_id));
   const locked = new Set((revealedRes.data ?? []).map((r) => r.question_id));
 
-  const rows = parsed.data.answers
-    .filter((a) => allowed.has(a.questionId) && !locked.has(a.questionId))
-    .map((a) => ({
+  const accepted = parsed.data.answers.filter(
+    (a) => allowed.has(a.questionId) && !locked.has(a.questionId)
+  );
+
+  // NGN responses are checked against the item as dealt, so an over-picked
+  // slot is refused here rather than scored as blank at the end. The item is
+  // only read when the batch holds one.
+  const answered = new Map(accepted.map((a) => [a.questionId, a.response]));
+  const ngnLinks = (links ?? []).filter(
+    (l) => l.ngn_version !== null && answered.has(l.question_id)
+  );
+  let contents: Awaited<ReturnType<typeof loadNgnContent>>;
+  try {
+    contents = await loadNgnContent(
+      admin,
+      ngnLinks.filter((l) => answered.get(l.question_id))
+    );
+  } catch (error) {
+    console.error("autosave could not load NGN items", error);
+    return NextResponse.json({ error: "Could not save" }, { status: 500 });
+  }
+  for (const { question_id } of ngnLinks) {
+    const response = answered.get(question_id);
+    if (!response) continue;
+    const content = contents.get(question_id);
+    if (!content || responseIssue(content, response) !== null) {
+      return NextResponse.json({ error: "Invalid answer" }, { status: 400 });
+    }
+  }
+  const isNgn = new Set(ngnLinks.map((l) => l.question_id));
+
+  const rows = accepted.map((a) => ({
       test_id: id,
       question_id: a.questionId,
-      selected_option_ids: a.selectedOptionIds,
+      selected_option_ids: isNgn.has(a.questionId) ? [] : a.selectedOptionIds,
+      // On EVERY row, null included: a bulk upsert needs uniform keys.
+      response: isNgn.has(a.questionId) ? (a.response ?? null) : null,
       // Keyed off the MODE, not per-row presence: PostgREST bulk upserts
       // need uniform keys across rows, and only OSCE sessions stage text —
       // an MCQ batch must not null out columns it never carries.

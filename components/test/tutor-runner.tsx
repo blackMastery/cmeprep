@@ -11,6 +11,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
+import { isAnswered, isComplete, type SlotMap } from "@/lib/ngn-core";
 import type { TakeQuestion, TakeReveal, TakeState } from "@/lib/tests";
 import { answerOutcome, type Points } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
@@ -30,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
+import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { OutcomeBadge } from "@/components/test/outcome-badge";
 import { ExplanationStrip } from "@/components/test/explanation-strip";
 import { QuestionPalette } from "@/components/test/question-palette";
@@ -148,9 +150,14 @@ export function TutorRunner({
   }, [current, accrueTime, beginStint]);
 
   const reveal = useCallback(
-    async (question: TakeQuestion, selection: string[]) => {
+    async (
+      question: TakeQuestion,
+      selection: string[],
+      /** NGN items are committed with this instead of a selection. */
+      response?: SlotMap
+    ) => {
       if (pendingReveal || reveals.has(question.questionId)) return;
-      if (selection.length === 0) return;
+      if (!isAnswered(question, { selected: selection, response })) return;
       setPendingReveal(true);
 
       // Show the committed selection immediately; the response may replace
@@ -173,7 +180,7 @@ export function TutorRunner({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             questionId: question.questionId,
-            selectedOptionIds: selection,
+            ...(response ? { response } : { selectedOptionIds: selection }),
             timeSpentSec: timeSpent.current.get(question.questionId) ?? 0,
           }),
         });
@@ -183,6 +190,8 @@ export function TutorRunner({
           points: Points | null;
           selectedOptionIds: string[];
           correctOptionIds: string[];
+          response: SlotMap | null;
+          answerKey: SlotMap | null;
           explanation: string;
           translatedExplanation?: string;
         } = await res.json();
@@ -198,6 +207,7 @@ export function TutorRunner({
             isCorrect: data.isCorrect,
             points: data.points,
             correctOptionIds: data.correctOptionIds,
+            answerKey: data.answerKey,
             explanation: data.explanation,
           })
         );
@@ -218,6 +228,7 @@ export function TutorRunner({
           next.set(question.questionId, {
             ...existing,
             selected: data.selectedOptionIds,
+            ...(data.response ? { response: data.response } : {}),
           });
           return next;
         });
@@ -267,6 +278,24 @@ export function TutorRunner({
       scheduleSave(current.questionId);
     },
     [current, pendingReveal, reveal, reveals, scheduleSave, setAnswers]
+  );
+
+  // NGN: stage every change; the Check button commits the whole item.
+  const respond = useCallback(
+    (response: SlotMap) => {
+      if (!current || reveals.has(current.questionId) || pendingReveal) return;
+      setAnswers((prev) => {
+        const next = new Map(prev);
+        const existing = next.get(current.questionId) ?? {
+          selected: [],
+          flagged: false,
+        };
+        next.set(current.questionId, { ...existing, response });
+        return next;
+      });
+      scheduleSave(current.questionId);
+    },
+    [current, pendingReveal, reveals, scheduleSave, setAnswers]
   );
 
   const toggleFlag = useCallback(() => {
@@ -343,7 +372,8 @@ export function TutorRunner({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
+      // Radios and selects included: they use letters and arrows themselves.
+      if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
 
       if (e.key === "ArrowRight") step(1);
       else if (e.key === "ArrowLeft") step(-1);
@@ -351,6 +381,10 @@ export function TutorRunner({
       // T only flips an existing translation — never starts a paid request.
       else if (e.key.toLowerCase() === "t") {
         if (current) toggleTranslation(current.questionId);
+      } else if (current?.type === "ngn") {
+        // No letters to pick, and Enter belongs to the focused control: it
+        // must place a choice, not commit the item.
+        return;
       } else if (e.key === "Enter") {
         if (!current || reveals.has(current.questionId)) return;
         if (current.type === "mcq_multi") {
@@ -392,7 +426,7 @@ export function TutorRunner({
         const r = reveals.get(q.questionId);
         return {
           index: i,
-          answered: r !== undefined || (a?.selected.length ?? 0) > 0,
+          answered: r !== undefined || isAnswered(q, a),
           flagged: (a?.flagged ?? false) && r === undefined,
           revealState: r ? answerOutcome(r) : null,
           dimmed: missedOnly && r?.isCorrect !== false,
@@ -530,7 +564,9 @@ export function TutorRunner({
             {/* The right-hand cluster keeps its alignment whether or not the
                 Translate control renders (it doesn't when no language is on). */}
             <span className="ml-auto flex items-center gap-2">
-              <TranslateControl api={translation} questionId={current.questionId} />
+              {current.translatable && (
+                <TranslateControl api={translation} questionId={current.questionId} />
+              )}
               {isRevealed ? (
                 <OutcomeBadge {...currentReveal} />
               ) : (
@@ -573,6 +609,19 @@ export function TutorRunner({
             </p>
           )}
 
+          {current.type === "ngn" && (
+            <div className="mt-6">
+              <NgnQuestion
+                key={current.questionId}
+                content={current.ngn}
+                response={answer?.response ?? null}
+                onChange={respond}
+                disabled={pendingReveal || isRevealed}
+                review={currentReveal?.answerKey ?? null}
+              />
+            </div>
+          )}
+
           <div className="mt-6 space-y-3">
             {current.options.map((opt, i) => {
               const selected = isRevealed
@@ -608,11 +657,21 @@ export function TutorRunner({
             })}
           </div>
 
-          {isMulti && !isRevealed && (
+          {(isMulti || current.type === "ngn") && !isRevealed && (
             <div className="mt-5">
               <Button
-                onClick={() => void reveal(current, answer?.selected ?? [])}
-                disabled={pendingReveal || (answer?.selected.length ?? 0) === 0}
+                onClick={() =>
+                  void (current.type === "ngn"
+                    ? reveal(current, [], answer?.response ?? {})
+                    : reveal(current, answer?.selected ?? []))
+                }
+                disabled={
+                  pendingReveal ||
+                  (current.type === "ngn"
+                    ? !current.ngn ||
+                      !isComplete(current.ngn, answer?.response ?? null)
+                    : !isAnswered(current, answer))
+                }
               >
                 {pendingReveal ? (
                   <>

@@ -5,15 +5,20 @@
  * `isCorrect` always means full credit. Under the 'standard' profile that is
  * all there is: a multi-correct selection must match the key exactly. Under
  * 'nclex' select-all-that-apply also earns partial credit, carried in
- * `points` (null = scored all-or-nothing).
+ * `points` (null = scored all-or-nothing). NGN items always earn partial
+ * credit, whatever the profile.
  */
 
 import type { Points } from "@/lib/credit-core";
+import {
+  hasResponse,
+  picksIn,
+  responseIssue,
+  type NgnContent,
+  type ScoringRule,
+  type SlotMap,
+} from "@/lib/ngn-core";
 import type { QuestionType, ScoringProfile } from "@/lib/supabase/types";
-
-export type ScoringRule = "zero_one" | "plus_minus" | "rationale";
-/** slot id → chosen (or correct) choice ids */
-export type SlotMap = Record<string, string[]>;
 
 /**
  * Points for one item. Validate the response BEFORE calling: under zero_one
@@ -24,7 +29,7 @@ export function scoreItem(
   response: SlotMap
 ): Points {
   const slots = Object.keys(item.key);
-  const picked = (slot: string) => new Set(response[slot] ?? []);
+  const picked = (slot: string) => new Set(picksIn(response, slot));
   const hits = (slot: string) =>
     item.key[slot].filter((id) => picked(slot).has(id)).length;
 
@@ -106,9 +111,45 @@ export function gradeSelection(
   return { isCorrect, points: { earned: isCorrect ? 1 : 0, possible: 1 } };
 }
 
+/** One pinned version of an NGN item, with its key. */
+export type NgnItem = {
+  content: NgnContent;
+  rule: ScoringRule;
+  causeSlot: string | null;
+  key: SlotMap;
+};
+
+/**
+ * Grade one NGN response. A response the item doesn't allow scores as blank
+ * and is reported in `issue` for the caller to log: a bad stored row must
+ * never fail a whole submit, nor earn marks for picking everything.
+ */
+export function gradeNgn(
+  item: NgnItem,
+  response: SlotMap | null
+): {
+  isCorrect: boolean;
+  points: Points;
+  /** What was actually graded; null for a blank or a rejected response. */
+  response: SlotMap | null;
+  issue: string | null;
+} {
+  const issue = response ? responseIssue(item.content, response) : null;
+  const usable = issue === null && hasResponse(response) ? response : null;
+  const points = scoreItem(item, usable ?? {});
+  return {
+    isCorrect: points.earned === points.possible,
+    points,
+    response: usable,
+    issue,
+  };
+}
+
 export type ScoredQuestion = {
   questionId: string;
   selectedOptionIds: string[];
+  /** NGN only: the graded response. */
+  response: SlotMap | null;
   correctOptionIds: string[];
   isCorrect: boolean;
   points: Points | null;
@@ -167,6 +208,8 @@ export type GradableQuestion = {
   correctOptionIds: readonly string[];
   /** Only the 'nclex' profile reads it. */
   type?: QuestionType;
+  /** Present on NGN items, which are graded on this instead of options. */
+  ngn?: NgnItem & { response: SlotMap | null };
 };
 
 export function scoreTest(
@@ -175,10 +218,23 @@ export function scoreTest(
   profile: ScoringProfile = "standard"
 ): TestScore {
   const scored: ScoredQuestion[] = questions.map((q) => {
+    if (q.ngn) {
+      const { isCorrect, points, response } = gradeNgn(q.ngn, q.ngn.response);
+      return {
+        questionId: q.questionId,
+        selectedOptionIds: [],
+        response,
+        correctOptionIds: [],
+        isCorrect,
+        points,
+        answered: response !== null,
+      };
+    }
     const selected = answers.get(q.questionId) ?? [];
     return {
       questionId: q.questionId,
       selectedOptionIds: [...selected],
+      response: null,
       correctOptionIds: [...q.correctOptionIds],
       ...gradeSelection(profile, q.type, selected, q.correctOptionIds),
       answered: selected.length > 0,

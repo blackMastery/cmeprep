@@ -21,6 +21,7 @@ import {
   translationCapWindowStart,
   translationResponseSchema,
   type TranslationSource,
+  isTranslatable,
 } from "@/lib/translation-core";
 
 const source: TranslationSource = {
@@ -372,5 +373,13 @@ describe("constants", () => {
     expect(TRANSLATION_ATTEMPT_TIMEOUT_MS).toBeLessThanOrEqual(TRANSLATION_FUNCTION_BUDGET_MS);
     expect(TRANSLATION_FUNCTION_BUDGET_MS).toBeLessThan(TRANSLATE_ROUTE_TIMEOUT_MS);
     expect(TRANSLATE_ROUTE_TIMEOUT_MS).toBeLessThan(60_000);
+  });
+});
+
+describe("isTranslatable", () => {
+  it("is false for NGN items and for anything in a case study", () => {
+    expect(isTranslatable({ type: "mcq_single", case_id: null })).toBe(true);
+    expect(isTranslatable({ type: "ngn", case_id: null })).toBe(false);
+    expect(isTranslatable({ type: "mcq_multi", case_id: "case" })).toBe(false);
   });
 });

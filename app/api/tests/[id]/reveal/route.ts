@@ -6,7 +6,14 @@ import type { Points } from "@/lib/credit-core";
 import { attemptPoints, getTestForUser } from "@/lib/tests";
 import { loadTranslationsFor, translatedRevealFields } from "@/lib/translations";
 import { revealFieldsAllowed } from "@/lib/translation-core";
-import { correctOptionsInTest, gradeSelection } from "@/lib/scoring";
+import { responseIssue, type SlotMap } from "@/lib/ngn-core";
+import { loadNgnItems } from "@/lib/ngn";
+import {
+  correctOptionsInTest,
+  gradeNgn,
+  gradeSelection,
+  type NgnItem,
+} from "@/lib/scoring";
 
 type RevealPayload = {
   questionId: string;
@@ -15,6 +22,9 @@ type RevealPayload = {
   points: Points | null;
   selectedOptionIds: string[];
   correctOptionIds: string[];
+  /** NGN items: the graded response and the key. Null on other questions. */
+  response: SlotMap | null;
+  answerKey: SlotMap | null;
   explanation: string;
   /** Cached translation of the explanation, when the paper has a language
    * and a current row exists — gated by the same reveal as the English one
@@ -50,7 +60,9 @@ export async function POST(
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }
-  const { questionId, selectedOptionIds, timeSpentSec } = parsed.data;
+  const { questionId, timeSpentSec } = parsed.data;
+  const selectedOptionIds = parsed.data.selectedOptionIds ?? [];
+  const response = parsed.data.response ?? null;
 
   const test = await getTestForUser(id, user.id);
   if (!test) {
@@ -75,7 +87,7 @@ export async function POST(
   const [linkRes, questionRes, correctRes] = await Promise.all([
     admin
       .from("test_questions")
-      .select("option_order")
+      .select("option_order, ngn_version")
       .eq("test_id", id)
       .eq("question_id", questionId)
       .maybeSingle(),
@@ -103,6 +115,35 @@ export async function POST(
     return NextResponse.json({ error: "Question not found" }, { status: 404 });
   }
 
+  // An NGN item answers with slots, everything else with options.
+  const isNgn = question.type === "ngn";
+  if (isNgn !== (response !== null)) {
+    return NextResponse.json({ error: "Invalid selection" }, { status: 400 });
+  }
+  let ngnItem: NgnItem | null = null;
+  if (isNgn) {
+    try {
+      ngnItem =
+        (
+          await loadNgnItems(admin, [
+            { question_id: questionId, ngn_version: link.ngn_version },
+          ])
+        ).get(questionId) ?? null;
+    } catch (error) {
+      console.error("reveal could not load the NGN item", error);
+    }
+    // Same rule as the reads above: no key, no lock.
+    if (!ngnItem) {
+      return NextResponse.json(
+        { error: "Could not check answer" },
+        { status: 500 }
+      );
+    }
+    if (responseIssue(ngnItem.content, response!) !== null) {
+      return NextResponse.json({ error: "Invalid selection" }, { status: 400 });
+    }
+  }
+
   // Same frozen-paper rule as finalize: see correctOptionsInTest.
   const correctOptionIds = correctOptionsInTest(
     (correctRes.data ?? []).map((o) => o.id),
@@ -117,6 +158,19 @@ export async function POST(
   if (question.type !== "mcq_multi" && selectedOptionIds.length > 1) {
     return NextResponse.json({ error: "Invalid selection" }, { status: 400 });
   }
+
+  const grade = (selection: string[], slots: SlotMap | null) => {
+    if (!ngnItem) {
+      return gradeSelection(
+        test.scoring_profile,
+        question.type,
+        selection,
+        correctOptionIds
+      );
+    }
+    const { isCorrect, points } = gradeNgn(ngnItem, slots);
+    return { isCorrect, points };
+  };
 
   const now = new Date().toISOString();
 
@@ -148,6 +202,7 @@ export async function POST(
       .from("test_answers")
       .update({
         selected_option_ids: selectedOptionIds,
+        response,
         revealed_at: now,
         ...(timeSpentSec !== undefined ? { time_spent_sec: timeSpentSec } : {}),
         updated_at: now,
@@ -176,6 +231,7 @@ export async function POST(
             test_id: id,
             question_id: questionId,
             selected_option_ids: selectedOptionIds,
+            response,
             flagged: false,
             time_spent_sec: timeSpentSec ?? 0,
             revealed_at: now,
@@ -207,14 +263,14 @@ export async function POST(
         admin
           .from("attempts")
           .select(
-            "selected_option_ids, is_correct, points_earned, points_possible"
+            "selected_option_ids, response, is_correct, points_earned, points_possible"
           )
           .eq("test_id", id)
           .eq("question_id", questionId)
           .maybeSingle(),
         admin
           .from("test_answers")
-          .select("selected_option_ids")
+          .select("selected_option_ids, response")
           .eq("test_id", id)
           .eq("question_id", questionId)
           .maybeSingle(),
@@ -224,6 +280,7 @@ export async function POST(
       existingAttempt?.selected_option_ids ??
       storedAnswer?.selected_option_ids ??
       [];
+    const storedResponse = (existingAttempt ?? storedAnswer)?.response ?? null;
 
     return NextResponse.json({
       questionId,
@@ -232,26 +289,18 @@ export async function POST(
             isCorrect: existingAttempt.is_correct,
             points: attemptPoints(existingAttempt),
           }
-        : gradeSelection(
-            test.scoring_profile,
-            question.type,
-            storedSelection,
-            correctOptionIds
-          )),
+        : grade(storedSelection, storedResponse)),
       selectedOptionIds: storedSelection,
       correctOptionIds,
+      response: storedResponse,
+      answerKey: ngnItem?.key ?? null,
       explanation: question.explanation,
       ...translated,
       alreadyRevealed: true,
     } satisfies RevealPayload);
   }
 
-  const { isCorrect, points } = gradeSelection(
-    test.scoring_profile,
-    question.type,
-    selectedOptionIds,
-    correctOptionIds
-  );
+  const { isCorrect, points } = grade(selectedOptionIds, response);
 
   // The immutable analytics row, written at reveal so streaks and weak areas
   // update even if the session is never finished. Idempotent on the same
@@ -263,6 +312,7 @@ export async function POST(
       user_id: user.id,
       question_id: questionId,
       selected_option_ids: selectedOptionIds,
+      response,
       is_correct: isCorrect,
       points_earned: points?.earned ?? null,
       points_possible: points?.possible ?? null,
@@ -280,6 +330,8 @@ export async function POST(
     points,
     selectedOptionIds,
     correctOptionIds,
+    response,
+    answerKey: ngnItem?.key ?? null,
     explanation: question.explanation,
     ...translated,
     alreadyRevealed: false,

@@ -57,6 +57,7 @@ export default async function EditQuestionPage(
         question={record.question}
         options={record.visibleOptions}
         modelAnswer={record.modelAnswer}
+        ngn={record.ngn}
         usageCount={record.usageCount}
         openReportCount={reports.open}
       />

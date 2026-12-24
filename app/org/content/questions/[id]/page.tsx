@@ -69,6 +69,7 @@ export default async function OrgEditQuestionPage(
         question={record.question}
         options={record.visibleOptions}
         modelAnswer={record.modelAnswer}
+        ngn={record.ngn}
         usageCount={record.usageCount}
         basePath="/org/content/questions"
         openReportCount={reports.open}

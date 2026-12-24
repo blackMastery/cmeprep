@@ -1,5 +1,5 @@
 import { dailyCapWindowStart } from "@/lib/analytics-core";
-import type { TestMode, TestStatus } from "@/lib/supabase/types";
+import type { QuestionType, TestMode, TestStatus } from "@/lib/supabase/types";
 
 /**
  * Node-side face of the translation rules. The rules themselves live in
@@ -14,6 +14,18 @@ export * from "@/supabase/functions/_shared/translation-core";
 /** The cap window's lower bound — the shared civil-day rule (Guyana). */
 export function translationCapWindowStart(now: Date): string {
   return dailyCapWindowStart(now);
+}
+
+/**
+ * NGN and case study items are English-only: their text is spread over choice
+ * lists and a chart, which the one-question cache doesn't hold. The translate
+ * route and every Translate button ask here.
+ */
+export function isTranslatable(q: {
+  type: QuestionType;
+  case_id: string | null;
+}): boolean {
+  return q.type !== "ngn" && q.case_id === null;
 }
 
 /**

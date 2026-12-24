@@ -3,6 +3,7 @@ import {
   calculateStreak,
   correctOptionsInTest,
   creditPercentage,
+  gradeNgn,
   gradeSelection,
   isSelectionCorrect,
   scoreItem,
@@ -10,6 +11,7 @@ import {
   scoreTest,
   scoreTutorTest,
   shuffle,
+  type NgnItem,
 } from "@/lib/scoring";
 
 describe("correctOptionsInTest", () => {
@@ -440,5 +442,80 @@ describe("standard-profile percentages", () => {
         );
       }
     }
+  });
+});
+
+describe("NGN items", () => {
+  const list = (...ids: string[]) => ids.map((id) => ({ id, label: id }));
+  const matrix: NgnItem = {
+    content: { format: "matrix", rows: list("r1", "r2"), columns: list("c1", "c2") },
+    rule: "zero_one",
+    causeSlot: null,
+    key: { r1: ["c1"], r2: ["c2"] },
+  };
+
+  it("grades full, partial and blank", () => {
+    expect(gradeNgn(matrix, { r1: ["c1"], r2: ["c2"] })).toMatchObject({
+      isCorrect: true,
+      points: { earned: 2, possible: 2 },
+    });
+    expect(gradeNgn(matrix, { r1: ["c1"], r2: ["c1"] })).toMatchObject({
+      isCorrect: false,
+      points: { earned: 1, possible: 2 },
+    });
+    expect(gradeNgn(matrix, null)).toEqual({
+      isCorrect: false,
+      points: { earned: 0, possible: 2 },
+      response: null,
+      issue: null,
+    });
+  });
+
+  it("scores an over-picked response as blank and says why", () => {
+    const graded = gradeNgn(matrix, { r1: ["c1", "c2"], r2: ["c1", "c2"] });
+    expect(graded).toMatchObject({
+      isCorrect: false,
+      points: { earned: 0, possible: 2 },
+      response: null,
+    });
+    expect(graded.issue).toMatch(/Too many/);
+  });
+
+  // Decided 2026-12-24: NGN formats earn partial credit in any exam.
+  it("earns partial credit even on a standard-profile paper", () => {
+    const score = scoreTest(
+      [
+        { questionId: "n1", type: "ngn", correctOptionIds: [], ngn: { ...matrix, response: { r1: ["c1"] } } },
+        { questionId: "q1", type: "mcq_multi", correctOptionIds: ["a", "b"] },
+      ],
+      new Map([["q1", ["a"]]]),
+      "standard"
+    );
+    expect(score.percentage).toBe(25); // (1/2 + 0) / 2
+    expect(score.answered).toBe(2);
+    expect(score.questions[0]).toMatchObject({
+      points: { earned: 1, possible: 2 },
+      response: { r1: ["c1"] },
+      selectedOptionIds: [],
+    });
+    expect(score.questions[1].points).toBeNull();
+  });
+
+  it("leaves a blank out of a tutor score but counts it in an exam", () => {
+    const questions = [
+      { questionId: "n1", type: "ngn" as const, correctOptionIds: [], ngn: { ...matrix, response: matrix.key } },
+      { questionId: "n2", type: "ngn" as const, correctOptionIds: [], ngn: { ...matrix, response: null } },
+    ];
+    expect(scoreTutorTest(questions, new Map()).percentage).toBe(100);
+    expect(scoreTest(questions, new Map()).percentage).toBe(50);
+  });
+
+  it("gives an item whose key is unreadable no credit instead of crashing", () => {
+    const score = scoreTest(
+      [{ questionId: "n1", type: "ngn", correctOptionIds: [] }],
+      new Map(),
+      "nclex"
+    );
+    expect(score).toMatchObject({ percentage: 0, correct: 0, answered: 0 });
   });
 });

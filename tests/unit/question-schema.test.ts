@@ -185,6 +185,12 @@ describe("questionSchema", () => {
     }
   });
 
+  it("takes an NGN question with no options, and refuses any", () => {
+    const ngn = question({ type: "ngn", options: [] });
+    expect(questionSchema.safeParse(ngn).success).toBe(true);
+    expect(questionSchema.safeParse(question({ type: "ngn" })).success).toBe(false);
+  });
+
   describe("osce", () => {
     const osce = (overrides: Record<string, unknown> = {}) =>
       question({

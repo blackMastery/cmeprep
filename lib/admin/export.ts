@@ -10,6 +10,8 @@ import {
   EXPORT_PAGE_SIZE,
   EXPORT_ROW_CAP,
   EXPORT_SHEET_NAME,
+  isExportable,
+  skippedNote,
   sortForExport,
   toExportRow,
   type ExportableQuestion,
@@ -48,7 +50,7 @@ export class ExportTooLargeError extends Error {
  */
 export async function fetchQuestionsForExport(
   filters: QuestionListFilters
-): Promise<ExportableQuestion[]> {
+): Promise<{ questions: ExportableQuestion[]; skippedNgn: number }> {
   const admin = createAdminClient();
   const effective: QuestionListFilters = { ...filters, includeDeleted: false };
 
@@ -62,7 +64,7 @@ export async function fetchQuestionsForExport(
   const total = count ?? 0;
   if (total > EXPORT_ROW_CAP) throw new ExportTooLargeError(total);
 
-  const rows: EmbeddedRow[] = [];
+  const matched: EmbeddedRow[] = [];
   for (let from = 0; from < total; from += EXPORT_PAGE_SIZE) {
     const { data, error } = await applyQuestionFilters(
       admin
@@ -77,9 +79,11 @@ export async function fetchQuestionsForExport(
     );
     if (error) throw new Error(error.message);
     const page = (data ?? []) as unknown as EmbeddedRow[];
-    rows.push(...page);
+    matched.push(...page);
     if (page.length < EXPORT_PAGE_SIZE) break;
   }
+
+  const rows = matched.filter(isExportable);
 
   const options = new Map<string, ExportableQuestion["options"]>();
   const modelAnswers = new Map<string, string>();
@@ -109,7 +113,7 @@ export async function fetchQuestionsForExport(
     for (const a of ans.data ?? []) modelAnswers.set(a.question_id, a.model_answer);
   }
 
-  return sortForExport(
+  const questions = sortForExport(
     rows.map((r) => ({
       id: r.id,
       type: r.type,
@@ -125,6 +129,7 @@ export async function fetchQuestionsForExport(
       modelAnswer: modelAnswers.get(r.id) ?? null,
     }))
   );
+  return { questions, skippedNgn: matched.length - rows.length };
 }
 
 /**
@@ -133,7 +138,8 @@ export async function fetchQuestionsForExport(
  * same reason as the template: Excel must not "help" with a stem like 1/2.
  */
 export async function buildExportBuffer(
-  questions: ExportableQuestion[]
+  questions: ExportableQuestion[],
+  skippedNgn = 0
 ): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
@@ -180,6 +186,14 @@ export async function buildExportBuffer(
   for (const q of questions) {
     const row = toExportRow(q, questionImageUrl);
     ws.addRow(EXPORT_COLUMNS.map((column) => row[column.key] ?? ""));
+  }
+
+  // A second sheet, because the importer reads only the first: the note can't
+  // come back as a question.
+  if (skippedNgn > 0) {
+    const notes = workbook.addWorksheet("Not exported");
+    notes.getColumn(1).width = 100;
+    notes.addRow([skippedNote(skippedNgn)]);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

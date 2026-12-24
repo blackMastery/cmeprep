@@ -20,6 +20,7 @@ import {
   optionsChanged,
 } from "@/lib/admin/option-diff";
 import { getQuestionForEdit } from "@/lib/admin/questions";
+import { loadLatestNgnVersions } from "@/lib/ngn";
 import { publishBlocker } from "@/lib/admin/publish-gate";
 import { resolveOpenReports } from "@/lib/admin/question-reports";
 import {
@@ -106,6 +107,10 @@ export async function saveQuestion(
 
   // ── Create ────────────────────────────────────────────────
   if (!isEdit) {
+    // This form can't write an NGN item's content or key.
+    if (input.type === "ngn") {
+      return { error: "NGN questions can't be created in this form." };
+    }
     // Always insert unpublished, then flip at the end — see the publish fence
     // below. A create that dies mid-way leaves a draft, not a broken live
     // question.
@@ -193,6 +198,30 @@ export async function saveQuestion(
   const current = await getQuestionForEdit(id.data);
   if (!current) return { error: "Unknown question." };
 
+  if ((current.question.type === "ngn") !== (input.type === "ngn")) {
+    // Past papers read the question's type to know how to show it, so a
+    // converted question would break every one it was dealt in.
+    return { error: "An NGN question can't be changed to or from another type." };
+  }
+  if (input.type === "ngn") {
+    if (scope.kind === "org") {
+      return { error: "Only platform admins can edit NGN questions." };
+    }
+    // The form can publish too, and for NGN it doesn't hold the answer key
+    // that questionSchema checks for the other types.
+    const blocker = input.isPublished
+      ? publishBlocker({
+          type: "ngn",
+          image_path: input.imagePath,
+          optionCount: 0,
+          correctCount: 0,
+          hasModelAnswer: false,
+          ngn: current.ngn,
+        })
+      : null;
+    if (blocker) return { error: blocker };
+  }
+
   let diff;
   try {
     diff = diffOptions(id.data, current.options, input.options);
@@ -229,12 +258,14 @@ export async function saveQuestion(
       .eq("id", id.data);
   }
 
-  const { error: upsertError } = await admin
-    .from("question_options")
-    .upsert(diff.rows, { onConflict: "id" });
+  if (diff.rows.length > 0) {
+    const { error: upsertError } = await admin
+      .from("question_options")
+      .upsert(diff.rows, { onConflict: "id" });
 
-  if (upsertError) {
-    return { error: "Could not save the options. The question is now a draft." };
+    if (upsertError) {
+      return { error: "Could not save the options. The question is now a draft." };
+    }
   }
 
   if (diff.retireIds.length > 0) {
@@ -404,6 +435,7 @@ export async function togglePublish(
       optionCount: live.length,
       correctCount: live.filter((o) => o.is_correct).length,
       hasModelAnswer: current.modelAnswer !== null,
+      ngn: current.ngn,
     });
     if (blocker) return { error: blocker };
   }
@@ -562,6 +594,11 @@ export async function bulkSetPublished(
     }
   }
 
+  const ngnVersions = await loadLatestNgnVersions(
+    admin,
+    (questions ?? []).filter((q) => q.type === "ngn").map((q) => q.id)
+  );
+
   const publishable: string[] = [];
   const skipped: { id: string; stem: string; reason: string }[] = [];
 
@@ -572,6 +609,7 @@ export async function bulkSetPublished(
       optionCount: optionCount.get(q.id) ?? 0,
       correctCount: correctCount.get(q.id) ?? 0,
       hasModelAnswer: hasModelAnswer.has(q.id),
+      ngn: ngnVersions.get(q.id) ?? null,
     });
     if (reason) skipped.push({ id: q.id, stem: q.stem, reason });
     else publishable.push(q.id);

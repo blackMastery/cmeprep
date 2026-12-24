@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SlotMap } from "@/lib/ngn-core";
 import type { TakeQuestion } from "@/lib/tests";
 import type { SaveState } from "@/components/test/autosave-indicator";
 
@@ -12,6 +13,8 @@ export type LocalAnswer = {
    * payload rows stay uniform); MCQ runners leave it undefined and it never
    * enters their payloads. */
   text?: string;
+  /** NGN items only: slot id → chosen choice ids. */
+  response?: SlotMap;
   flagged: boolean;
 };
 
@@ -28,6 +31,7 @@ export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
       initial.set(q.questionId, {
         selected: q.selectedOptionIds,
         ...(q.type === "osce" ? { text: q.answerText ?? "" } : {}),
+        ...(q.type === "ngn" ? { response: q.response ?? {} } : {}),
         flagged: q.flagged,
       });
     }
@@ -92,6 +96,9 @@ export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
             questionId,
             selectedOptionIds: answer.selected,
             ...(answer.text !== undefined ? { answerText: answer.text } : {}),
+            // With every save of the question, a flag included: the row is
+            // upserted whole, so leaving it out would clear it.
+            ...(answer.response !== undefined ? { response: answer.response } : {}),
             flagged: answer.flagged,
             timeSpentSec: timeSpent.current.get(questionId) ?? 0,
           },

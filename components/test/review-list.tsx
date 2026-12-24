@@ -10,6 +10,7 @@ import { QuestionImage } from "@/components/test/question-image";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
+import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { OutcomeBadge } from "@/components/test/outcome-badge";
 import { ExplanationStrip } from "@/components/test/explanation-strip";
 import { TranslateControl } from "@/components/test/translate-control";
@@ -229,7 +230,9 @@ function ReviewCardInner({
           {/* The right-hand cluster keeps its alignment whether or not the
               Translate control renders — and matches the withheld card. */}
           <span className="ml-auto flex items-center gap-2">
-            <TranslateControl api={translation} questionId={question.questionId} />
+            {question.translatable && (
+              <TranslateControl api={translation} questionId={question.questionId} />
+            )}
             <OutcomeBadge {...question} />
             <BookmarkToggle
               questionId={question.questionId}
@@ -280,6 +283,13 @@ function ReviewCardInner({
               />
             )}
           </div>
+        ) : question.type === "ngn" ? (
+          <NgnQuestion
+            content={question.ngn?.content ?? null}
+            response={question.ngn?.response ?? null}
+            review={question.ngn?.key ?? null}
+            disabled
+          />
         ) : (
           <div className="space-y-2.5">
             {question.options.map((opt, i) => {

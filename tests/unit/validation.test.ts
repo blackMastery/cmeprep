@@ -19,6 +19,7 @@ import {
   subscriptionSchema,
   trialsLimitSchema,
   userRoleSchema,
+  revealAnswerSchema,
 } from "@/lib/validation";
 
 // Matches the fixed-value ids used in supabase/seed.sql. These are valid
@@ -579,5 +580,42 @@ describe("siteReviewSchema", () => {
       siteReviewSchema.safeParse({ rating: 5, body: padded, consent: true })
         .success
     ).toBe(false);
+  });
+});
+
+describe("NGN responses", () => {
+  const questionId = "11111111-1111-1111-1111-111111111111";
+  const optionId = "22222222-2222-2222-2222-222222222222";
+
+  it("reveal takes exactly one of a response or a selection", () => {
+    const ok = (body: object) => revealAnswerSchema.safeParse({ questionId, ...body }).success;
+    expect(ok({ response: { r1: ["c1"] } })).toBe(true);
+    expect(ok({ selectedOptionIds: [optionId] })).toBe(true);
+    expect(ok({})).toBe(false);
+    expect(ok({ response: { r1: ["c1"] }, selectedOptionIds: [optionId] })).toBe(false);
+  });
+
+  it("reveal refuses a blank response, which autosave accepts", () => {
+    expect(revealAnswerSchema.safeParse({ questionId, response: { r1: [] } }).success).toBe(false);
+    for (const response of [{}, { r1: [] }, null]) {
+      expect(
+        saveAnswersSchema.safeParse({
+          answers: [{ questionId, selectedOptionIds: [], response }],
+        }).success
+      ).toBe(true);
+    }
+  });
+
+  it("caps slots at 20 and picks at 30", () => {
+    const ok = (response: object) =>
+      saveAnswersSchema.safeParse({
+        answers: [{ questionId, selectedOptionIds: [], response }],
+      }).success;
+    const slots = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`s${i}`, ["c1"]]));
+    expect(ok(slots(20))).toBe(true);
+    expect(ok(slots(21))).toBe(false);
+    expect(ok({ s1: Array(30).fill("c1") })).toBe(true);
+    expect(ok({ s1: Array(31).fill("c1") })).toBe(false);
   });
 });

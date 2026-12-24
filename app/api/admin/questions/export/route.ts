@@ -41,8 +41,8 @@ export async function GET(request: NextRequest) {
     author.scope.kind === "org" ? "/org/content/questions" : "/admin/questions";
 
   try {
-    const questions = await fetchQuestionsForExport(filters);
-    const buffer = await buildExportBuffer(questions);
+    const { questions, skippedNgn } = await fetchQuestionsForExport(filters);
+    const buffer = await buildExportBuffer(questions, skippedNgn);
 
     // Single-exam exports are named after it; anything broader is all-exams.
     const examNames = new Set(questions.map((q) => q.examName));
@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       author.user.id,
       "question.export",
       null,
-      { filters: { ...filters, page: undefined }, rows: questions.length },
+      { filters: { ...filters, page: undefined }, rows: questions.length, skippedNgn },
       scopeOrgId(author.scope)
     );
 
