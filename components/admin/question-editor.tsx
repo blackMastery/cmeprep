@@ -29,6 +29,24 @@ import { ConfirmAction } from "@/components/confirm-dialog";
 /** Client-only row key, distinct from the DB id (absent on new rows). */
 type Row = { key: string; id?: string; label: string; isCorrect: boolean };
 
+/** Ticks that approve ONE save; they must not carry over to the next. */
+const ONE_SAVE_TICKS = ["confirmKeyChange", "resolveReports"];
+
+/**
+ * React resets a form after its action runs, failed ones included. After an
+ * in-app navigation the selects then jump to their FIRST option while state
+ * still holds the real one, so a second save silently refiled the question
+ * under another subject. The editor stays open after saving, so it keeps what
+ * is on screen.
+ */
+function keepValues(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  for (const name of ONE_SAVE_TICKS) {
+    const tick = event.currentTarget.elements.namedItem(name);
+    if (tick instanceof HTMLInputElement) tick.checked = false;
+  }
+}
+
 export function QuestionEditor({
   subjects,
   question,
@@ -194,7 +212,11 @@ export function QuestionEditor({
   const fieldError = (key: string) => state?.fieldErrors?.[key];
 
   return (
-    <form action={formAction} className="grid gap-8 lg:grid-cols-[1fr_22rem]">
+    <form
+      action={formAction}
+      onReset={keepValues}
+      className="grid gap-8 lg:grid-cols-[1fr_22rem]"
+    >
       {question && <input type="hidden" name="questionId" value={question.id} />}
       <input type="hidden" name="options" value={optionsPayload} />
       <input type="hidden" name="imagePath" value={imagePath ?? ""} />
