@@ -95,7 +95,11 @@ rather than restate (e.g. entitlements defers to `isEffectivelyActive`).
 ### Correctness never reaches the browser mid-exam
 
 `question_options` is revoked from client roles; students read
-`question_options_public` (no `is_correct`). Only `lib/tests.ts`,
+`question_options_public` (no `is_correct`). `questions` is granted to
+`authenticated` column by column, without `explanation` (it can state the
+answer) or `search_vec` — so `select("*")` on it fails through the RLS'd
+client, and a new column needs its own grant if clients or a
+`security_invoker` view read it. Only `lib/tests.ts`,
 `lib/results.ts` and the tutor reveal route
 (`app/api/tests/[id]/reveal/route.ts`) read correctness, and results/review
 refuse to serve it while a test is `in_progress`. The TWO sanctioned mid-test

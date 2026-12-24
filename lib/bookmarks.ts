@@ -62,7 +62,6 @@ type EmbeddedBookmark = {
     stem: string;
     type: QuestionType;
     image_path: string | null;
-    explanation: string;
     subjects: { name: string } | null;
   } | null;
 };
@@ -76,11 +75,13 @@ export async function getBookmarksPage(
   const from = (safePage - 1) * BOOKMARKS_PAGE_SIZE;
 
   // RLS'd: bookmarks are own-row; the questions embed comes back null for
-  // anything the learner may no longer see (unpublished / soft-deleted).
+  // anything the learner may no longer see (unpublished / soft-deleted /
+  // another org's). `explanation` must stay out of this select: the column is
+  // revoked from client roles, so naming it fails the whole query.
   const { data, count } = await supabase
     .from("bookmarks")
     .select(
-      "question_id, created_at, questions(id, stem, type, image_path, explanation, subjects(name))",
+      "question_id, created_at, questions(id, stem, type, image_path, subjects(name))",
       { count: "exact" }
     )
     .eq("user_id", userId)
@@ -134,20 +135,30 @@ export async function getBookmarksPage(
     }
   }
 
-  // Correctness is service-role-only (is_correct is revoked from clients).
-  // Fetch it strictly for questions this user has attempted — the same gate
-  // the review page applies.
-  const attemptedIds = questionIds.filter((id) => latestAttempt.has(id));
+  // Correctness and explanations are service-role-only (both are revoked from
+  // clients). Fetch them strictly for questions this user has attempted — the
+  // same gate the review page applies — and that the RLS'd embed above still
+  // returned, so the admin client never widens what the learner may see.
+  const attemptedIds = bookmarks
+    .filter((b) => b.questions !== null && latestAttempt.has(b.question_id))
+    .map((b) => b.question_id);
   const optionsByQuestion = new Map<string, BookmarkDetailOption[]>();
+  const explanationByQuestion = new Map<string, string>();
   if (attemptedIds.length > 0) {
     const admin = createAdminClient();
-    const { data: options } = await admin
-      .from("question_options")
-      .select("id, question_id, label, is_correct, position")
-      .in("question_id", attemptedIds)
-      .is("deleted_at", null)
-      .order("position", { ascending: true });
+    const [{ data: options }, { data: explanations }] = await Promise.all([
+      admin
+        .from("question_options")
+        .select("id, question_id, label, is_correct, position")
+        .in("question_id", attemptedIds)
+        .is("deleted_at", null)
+        .order("position", { ascending: true }),
+      admin.from("questions").select("id, explanation").in("id", attemptedIds),
+    ]);
 
+    for (const q of explanations ?? []) {
+      explanationByQuestion.set(q.id, q.explanation);
+    }
     for (const opt of options ?? []) {
       const list = optionsByQuestion.get(opt.question_id) ?? [];
       // Live options in editorial order — outside a test there is no frozen
@@ -177,7 +188,10 @@ export async function getBookmarksPage(
       // explanation (the model answer stays server-side, deliberately).
       detail:
         q && attempt && (q.type === "osce" || (options && options.length > 0))
-          ? { options: options ?? [], explanation: q.explanation }
+          ? {
+              options: options ?? [],
+              explanation: explanationByQuestion.get(b.question_id) ?? "",
+            }
           : null,
     };
   });

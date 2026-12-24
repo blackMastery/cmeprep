@@ -113,6 +113,8 @@ export type Question = Timestamps & {
   deleted_at: string | null;
   created_by: string | null;
   updated_at: string | null;
+  /** Service-role only: revoked from client roles because it can state the
+   * answer. Selecting it (or `*`) through the RLS'd client fails. */
   /** Stamped only on CONTENT edits (stem/options/explanation/image) — the
    * question-report pick split's boundary. updated_at moves on publish
    * toggles too and would wipe the evidence that a fix landed. */

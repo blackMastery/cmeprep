@@ -179,7 +179,9 @@ with "permission denied", including from the service client.
 options through the `question_options_public` view, which has no `is_correct`
 column. Only `lib/tests.ts` and `lib/results.ts` (both `server-only`, both
 using the service client) read correctness, and results/review refuse to
-serve it until the test is no longer `in_progress`.
+serve it until the test is no longer `in_progress`. Explanations often state
+the answer, so `questions.explanation` is not granted to client roles either;
+only server code using the service client can read it.
 
 ### Server-authoritative timing
 
