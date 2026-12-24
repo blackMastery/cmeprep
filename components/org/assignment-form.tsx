@@ -91,6 +91,18 @@ function dateInputValue(iso: string): string {
 }
 
 /**
+ * React resets a form once its action has run, a refused save included, which
+ * would put every field back to its first value before the admin can correct
+ * the one that was wrong. Stopped in the capture phase, because the Radix
+ * checkboxes listen for `reset` on the form itself and would clear their
+ * ticks even though the native reset was cancelled.
+ */
+function keepValues(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/**
  * One form for both creating and editing, on /org/assignments/new and
  * /org/assignments/[id]/edit. Field ids default to field names (AdminSelect
  * has no id prop), so only ONE instance may exist per page — each of those
@@ -175,7 +187,7 @@ export function AssignmentForm({
     });
 
   return (
-    <form action={submit} className="space-y-4">
+    <form action={submit} onResetCapture={keepValues} className="space-y-4">
       {editing && (
         <>
           <input type="hidden" name="assignmentId" value={editing.id} />
