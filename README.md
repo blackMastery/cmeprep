@@ -205,5 +205,9 @@ repeats freely because Postgres treats NULLs as distinct.
 
 ### Scoring
 
-Multi-correct questions are **all-or-nothing** in v1: the selection must match
-the correct set exactly. See `lib/scoring.ts` and its unit tests.
+Multi-correct questions are **all-or-nothing** by default: the selection must
+match the correct set exactly. An exam set to partial credit (Admin → Exams →
+Details) adds a point for each right choice and takes one off for each wrong
+one, never below zero. The setting is copied onto each test when it is created
+and locks once the exam has tests. A paper's score is the mean credit per
+question. See `lib/scoring.ts` and its unit tests.

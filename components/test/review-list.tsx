@@ -1,15 +1,16 @@
 "use client";
 
 import { memo, useCallback, useMemo, useState } from "react";
-import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import type { ReviewQuestion } from "@/lib/results";
+import { answerOutcome } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
 import { questionImageUrl } from "@/lib/storage";
 import { QuestionImage } from "@/components/test/question-image";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
+import { OutcomeBadge } from "@/components/test/outcome-badge";
 import { ExplanationStrip } from "@/components/test/explanation-strip";
 import { TranslateControl } from "@/components/test/translate-control";
 import { TranslationNotice } from "@/components/test/translation-notice";
@@ -79,6 +80,7 @@ export function ReviewList({
   );
 
   const wrongCount = questions.filter((q) => !q.isCorrect).length;
+  const hasPartial = questions.some((q) => answerOutcome(q) === "partial");
   // The one-time notice renders on the first card showing a translation,
   // not on every card.
   const firstShownId =
@@ -94,7 +96,7 @@ export function ReviewList({
           onClick={() => setWrongOnly(false)}
         />
         <FilterChip
-          label={`Wrong only (${wrongCount})`}
+          label={`${hasPartial ? "Wrong or partly correct" : "Wrong only"} (${wrongCount})`}
           active={wrongOnly}
           onClick={() => setWrongOnly(true)}
         />
@@ -203,24 +205,8 @@ function ReviewCardInner({
               Q{question.position + 1}
             </span>
             <Badge variant="secondary">{question.subjectName}</Badge>
-            <span
-              className={cn(
-                "ml-auto flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-                question.isCorrect
-                  ? "bg-success/10 text-success"
-                  : "bg-destructive/10 text-destructive"
-              )}
-            >
-              {question.isCorrect ? (
-                <Check className="size-3.5" strokeWidth={3} />
-              ) : (
-                <X className="size-3.5" strokeWidth={3} />
-              )}
-              {question.isCorrect
-                ? "Correct"
-                : question.answered
-                  ? "Incorrect"
-                  : "Not answered"}
+            <span className="ml-auto">
+              <OutcomeBadge {...question} />
             </span>
           </div>
           <p className="text-sm text-muted-foreground">
@@ -244,25 +230,7 @@ function ReviewCardInner({
               Translate control renders — and matches the withheld card. */}
           <span className="ml-auto flex items-center gap-2">
             <TranslateControl api={translation} questionId={question.questionId} />
-            <span
-              className={cn(
-                "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-                question.isCorrect
-                  ? "bg-success/10 text-success"
-                  : "bg-destructive/10 text-destructive"
-              )}
-            >
-              {question.isCorrect ? (
-                <Check className="size-3.5" strokeWidth={3} />
-              ) : (
-                <X className="size-3.5" strokeWidth={3} />
-              )}
-              {question.isCorrect
-                ? "Correct"
-                : question.answered
-                  ? "Incorrect"
-                  : "Not answered"}
-            </span>
+            <OutcomeBadge {...question} />
             <BookmarkToggle
               questionId={question.questionId}
               initialBookmarked={initialBookmarked}

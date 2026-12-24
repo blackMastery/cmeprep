@@ -2,14 +2,17 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/lib/auth";
 import { revealAnswerSchema } from "@/lib/validation";
-import { getTestForUser } from "@/lib/tests";
+import type { Points } from "@/lib/credit-core";
+import { attemptPoints, getTestForUser } from "@/lib/tests";
 import { loadTranslationsFor, translatedRevealFields } from "@/lib/translations";
 import { revealFieldsAllowed } from "@/lib/translation-core";
-import { correctOptionsInTest, isSelectionCorrect } from "@/lib/scoring";
+import { correctOptionsInTest, gradeSelection } from "@/lib/scoring";
 
 type RevealPayload = {
   questionId: string;
   isCorrect: boolean;
+  /** Partial credit; null when this paper scores all-or-nothing. */
+  points: Points | null;
   selectedOptionIds: string[];
   correctOptionIds: string[];
   explanation: string;
@@ -203,7 +206,9 @@ export async function POST(
       await Promise.all([
         admin
           .from("attempts")
-          .select("selected_option_ids, is_correct")
+          .select(
+            "selected_option_ids, is_correct, points_earned, points_possible"
+          )
           .eq("test_id", id)
           .eq("question_id", questionId)
           .maybeSingle(),
@@ -222,9 +227,17 @@ export async function POST(
 
     return NextResponse.json({
       questionId,
-      isCorrect:
-        existingAttempt?.is_correct ??
-        isSelectionCorrect(storedSelection, correctOptionIds),
+      ...(existingAttempt
+        ? {
+            isCorrect: existingAttempt.is_correct,
+            points: attemptPoints(existingAttempt),
+          }
+        : gradeSelection(
+            test.scoring_profile,
+            question.type,
+            storedSelection,
+            correctOptionIds
+          )),
       selectedOptionIds: storedSelection,
       correctOptionIds,
       explanation: question.explanation,
@@ -233,7 +246,12 @@ export async function POST(
     } satisfies RevealPayload);
   }
 
-  const isCorrect = isSelectionCorrect(selectedOptionIds, correctOptionIds);
+  const { isCorrect, points } = gradeSelection(
+    test.scoring_profile,
+    question.type,
+    selectedOptionIds,
+    correctOptionIds
+  );
 
   // The immutable analytics row, written at reveal so streaks and weak areas
   // update even if the session is never finished. Idempotent on the same
@@ -246,6 +264,8 @@ export async function POST(
       question_id: questionId,
       selected_option_ids: selectedOptionIds,
       is_correct: isCorrect,
+      points_earned: points?.earned ?? null,
+      points_possible: points?.possible ?? null,
       time_spent_sec: timeSpentSec ?? null,
     },
     { onConflict: "test_id,question_id" }
@@ -257,6 +277,7 @@ export async function POST(
   return NextResponse.json({
     questionId,
     isCorrect,
+    points,
     selectedOptionIds,
     correctOptionIds,
     explanation: question.explanation,

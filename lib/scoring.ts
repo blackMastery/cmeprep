@@ -2,15 +2,116 @@
  * Server-side scoring. Never import into a Client Component: correctness
  * data must not reach the browser before a test is submitted.
  *
- * Rule for multi-correct questions is ALL-OR-NOTHING (v1): the selection must
- * match the correct set exactly — no partial credit, no penalty.
+ * `isCorrect` always means full credit. Under the 'standard' profile that is
+ * all there is: a multi-correct selection must match the key exactly. Under
+ * 'nclex' select-all-that-apply also earns partial credit, carried in
+ * `points` (null = scored all-or-nothing).
  */
+
+import type { Points } from "@/lib/credit-core";
+import type { QuestionType, ScoringProfile } from "@/lib/supabase/types";
+
+export type ScoringRule = "zero_one" | "plus_minus" | "rationale";
+/** slot id → chosen (or correct) choice ids */
+export type SlotMap = Record<string, string[]>;
+
+/**
+ * Points for one item. Validate the response BEFORE calling: under zero_one
+ * an over-picked slot would otherwise earn full marks.
+ */
+export function scoreItem(
+  item: { rule: ScoringRule; key: SlotMap; causeSlot?: string | null },
+  response: SlotMap
+): Points {
+  const slots = Object.keys(item.key);
+  const picked = (slot: string) => new Set(response[slot] ?? []);
+  const hits = (slot: string) =>
+    item.key[slot].filter((id) => picked(slot).has(id)).length;
+
+  if (item.rule === "rationale") {
+    // "X because of Y": the effects are worth nothing unless the cause is right.
+    const cause = item.causeSlot;
+    if (!cause || !item.key[cause]) {
+      throw new Error("Rationale items need a cause slot");
+    }
+    const effects = slots.filter((slot) => slot !== cause);
+    return {
+      earned: hits(cause) > 0 ? effects.filter((s) => hits(s) > 0).length : 0,
+      possible: effects.length,
+    };
+  }
+
+  let earned = 0;
+  let possible = 0;
+  for (const slot of slots) {
+    const right = hits(slot);
+    const wrong = picked(slot).size - right;
+    earned += item.rule === "plus_minus" ? Math.max(0, right - wrong) : right;
+    possible += item.key[slot].length;
+  }
+  return { earned, possible };
+}
+
+/** Mean credit per question, 0–1: every question weighs the same, however
+ * many points it holds. */
+export function meanCredit(points: readonly Points[]): number {
+  if (points.length === 0) return 0;
+  return (
+    points.reduce((sum, p) => sum + p.earned / p.possible, 0) / points.length
+  );
+}
+
+/** meanCredit as 0–100 to one decimal. Blanks are passed as 0 earned in exam
+ * mode and left out entirely in tutor mode. */
+export function creditPercentage(points: readonly Points[]): number {
+  return Math.round(meanCredit(points) * 1000) / 10;
+}
+
+/** What an answer is worth in a paper's mean: its points, else 1 or 0. */
+export function creditOf(q: {
+  isCorrect: boolean;
+  points: Points | null;
+}): Points {
+  return q.points ?? { earned: q.isCorrect ? 1 : 0, possible: 1 };
+}
+
+/**
+ * Grade one multiple-choice answer under the paper's frozen profile. Every
+ * path that grades (finalize, reveal, resume) goes through here, so they
+ * can't disagree on a verdict.
+ */
+export function gradeSelection(
+  profile: ScoringProfile,
+  type: QuestionType | undefined,
+  selected: readonly string[],
+  correct: readonly string[]
+): { isCorrect: boolean; points: Points | null } {
+  const isCorrect = isSelectionCorrect(selected, correct);
+  // No key left on the paper (every correct option was added later) is a
+  // content bug, not a 0-point item: possible = 0 would divide by zero.
+  if (profile !== "nclex" || correct.length === 0) {
+    return { isCorrect, points: null };
+  }
+  if (type === "mcq_multi") {
+    return {
+      isCorrect,
+      points: scoreItem(
+        { rule: "plus_minus", key: { options: [...correct] } },
+        { options: [...selected] }
+      ),
+    };
+  }
+  // Single answer: exact match, not zero_one. Autosave accepts any selection,
+  // so a crafted two-option answer must not collect the point.
+  return { isCorrect, points: { earned: isCorrect ? 1 : 0, possible: 1 } };
+}
 
 export type ScoredQuestion = {
   questionId: string;
   selectedOptionIds: string[];
   correctOptionIds: string[];
   isCorrect: boolean;
+  points: Points | null;
   answered: boolean;
 };
 
@@ -61,12 +162,17 @@ export function correctOptionsInTest(
   return correctOptionIds.filter((id) => frozen.has(id));
 }
 
+export type GradableQuestion = {
+  questionId: string;
+  correctOptionIds: readonly string[];
+  /** Only the 'nclex' profile reads it. */
+  type?: QuestionType;
+};
+
 export function scoreTest(
-  questions: readonly {
-    questionId: string;
-    correctOptionIds: readonly string[];
-  }[],
-  answers: ReadonlyMap<string, readonly string[]>
+  questions: readonly GradableQuestion[],
+  answers: ReadonlyMap<string, readonly string[]>,
+  profile: ScoringProfile = "standard"
 ): TestScore {
   const scored: ScoredQuestion[] = questions.map((q) => {
     const selected = answers.get(q.questionId) ?? [];
@@ -74,7 +180,7 @@ export function scoreTest(
       questionId: q.questionId,
       selectedOptionIds: [...selected],
       correctOptionIds: [...q.correctOptionIds],
-      isCorrect: isSelectionCorrect(selected, q.correctOptionIds),
+      ...gradeSelection(profile, q.type, selected, q.correctOptionIds),
       answered: selected.length > 0,
     };
   });
@@ -88,32 +194,29 @@ export function scoreTest(
     correct,
     answered,
     unanswered: total - answered,
-    percentage: total === 0 ? 0 : Math.round((correct / total) * 1000) / 10,
+    percentage: creditPercentage(scored.map(creditOf)),
     questions: scored,
   };
 }
 
 /**
  * Tutor-mode scoring: identical per-question grading, but the percentage is
- * correct/ANSWERED rather than correct/total. Tutor sessions may be finished
+ * credit/ANSWERED rather than credit/total. Tutor sessions may be finished
  * with unanswered questions ("Finish — blanks don't count"), so blanks must
  * not drag the score down; completion is reported separately as
  * answered/total. This is the ONE place that rule lives.
  */
 export function scoreTutorTest(
-  questions: readonly {
-    questionId: string;
-    correctOptionIds: readonly string[];
-  }[],
-  answers: ReadonlyMap<string, readonly string[]>
+  questions: readonly GradableQuestion[],
+  answers: ReadonlyMap<string, readonly string[]>,
+  profile: ScoringProfile = "standard"
 ): TestScore {
-  const score = scoreTest(questions, answers);
+  const score = scoreTest(questions, answers, profile);
   return {
     ...score,
-    percentage:
-      score.answered === 0
-        ? 0
-        : Math.round((score.correct / score.answered) * 1000) / 10,
+    percentage: creditPercentage(
+      score.questions.filter((q) => q.answered).map(creditOf)
+    ),
   };
 }
 

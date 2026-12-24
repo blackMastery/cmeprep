@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   calculateStreak,
   correctOptionsInTest,
+  creditPercentage,
+  gradeSelection,
   isSelectionCorrect,
+  scoreItem,
   scoreOsceOutcomes,
   scoreTest,
   scoreTutorTest,
@@ -247,5 +250,195 @@ describe("shuffle", () => {
     const input = ["a", "b", "c"];
     shuffle(input);
     expect(input).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("scoreItem", () => {
+  const points = (earned: number, possible: number) => ({ earned, possible });
+
+  it("plus_minus: takes a point off for each wrong pick", () => {
+    const key = { options: ["A", "B", "C", "D", "G"] };
+    expect(
+      scoreItem({ rule: "plus_minus", key }, { options: ["A", "B", "C", "E"] })
+    ).toEqual(points(2, 5));
+
+    const text = Array.from({ length: 10 }, (_, i) => `s${i}`);
+    expect(
+      scoreItem(
+        { rule: "plus_minus", key: { text } },
+        { text: [...text.slice(0, 8), "wrong"] }
+      )
+    ).toEqual(points(7, 10));
+  });
+
+  it("plus_minus: floors at zero per slot, so one group can't sink another", () => {
+    const key = { g1: ["a", "b"], g2: ["c", "d"], g3: ["e", "f"] };
+    expect(
+      scoreItem(
+        { rule: "plus_minus", key },
+        { g1: ["a", "x"], g2: ["c", "d"], g3: ["e"] }
+      )
+    ).toEqual(points(3, 6));
+    expect(
+      scoreItem({ rule: "plus_minus", key }, { g1: ["x", "y"], g2: ["c"] })
+    ).toEqual(points(1, 6));
+  });
+
+  it("plus_minus: counts a repeated pick once", () => {
+    expect(
+      scoreItem(
+        { rule: "plus_minus", key: { options: ["A", "B"] } },
+        { options: ["A", "A"] }
+      )
+    ).toEqual(points(1, 2));
+  });
+
+  it("zero_one: wrong picks cost nothing", () => {
+    expect(
+      scoreItem(
+        {
+          rule: "zero_one",
+          key: { r1: ["x"], r2: ["y"], r3: ["x"], r4: ["y"] },
+        },
+        { r1: ["x"], r2: ["y"], r3: ["x"], r4: ["x"] }
+      )
+    ).toEqual(points(3, 4));
+    expect(
+      scoreItem(
+        {
+          rule: "zero_one",
+          key: { condition: ["c"], actions: ["a1", "a2"], parameters: ["p1", "p2"] },
+        },
+        { condition: ["c"], actions: ["a1", "a9"], parameters: ["p1", "p2"] }
+      )
+    ).toEqual(points(4, 5));
+  });
+
+  it("rationale: effects count only when the cause is right", () => {
+    const three = {
+      rule: "rationale" as const,
+      key: { cause: ["c"], e1: ["x"], e2: ["y"] },
+      causeSlot: "cause",
+    };
+    expect(scoreItem(three, { cause: ["c"], e1: ["x"], e2: ["y"] })).toEqual(points(2, 2));
+    expect(scoreItem(three, { cause: ["c"], e1: ["x"], e2: ["z"] })).toEqual(points(1, 2));
+    expect(scoreItem(three, { cause: ["z"], e1: ["x"], e2: ["y"] })).toEqual(points(0, 2));
+
+    const two = { ...three, key: { cause: ["c"], e1: ["x"] } };
+    expect(scoreItem(two, { cause: ["c"], e1: ["z"] })).toEqual(points(0, 1));
+    expect(scoreItem(two, { cause: ["z"], e1: ["x"] })).toEqual(points(0, 1));
+  });
+
+  it("rationale: refuses an item with no cause slot", () => {
+    expect(() => scoreItem({ rule: "rationale", key: { a: ["x"] } }, {})).toThrow();
+  });
+
+  it("scores a blank as zero of what was possible", () => {
+    expect(scoreItem({ rule: "plus_minus", key: { options: ["A", "B"] } }, {})).toEqual(
+      points(0, 2)
+    );
+  });
+});
+
+describe("creditPercentage", () => {
+  it("weighs every question the same, whatever its points", () => {
+    expect(
+      creditPercentage([
+        { earned: 1, possible: 1 },
+        { earned: 2, possible: 5 },
+      ])
+    ).toBe(70);
+  });
+
+  it("is 0, not NaN, for an empty paper", () => {
+    expect(creditPercentage([])).toBe(0);
+  });
+});
+
+describe("gradeSelection", () => {
+  it("standard profile: partly right is incorrect, with no points", () => {
+    expect(gradeSelection("standard", "mcq_multi", ["a"], ["a", "b"])).toEqual({
+      isCorrect: false,
+      points: null,
+    });
+  });
+
+  it("nclex profile: select-all earns partial credit", () => {
+    expect(gradeSelection("nclex", "mcq_multi", ["a"], ["a", "b"])).toEqual({
+      isCorrect: false,
+      points: { earned: 1, possible: 2 },
+    });
+    expect(gradeSelection("nclex", "mcq_multi", ["b", "a"], ["a", "b"])).toEqual({
+      isCorrect: true,
+      points: { earned: 2, possible: 2 },
+    });
+  });
+
+  it("nclex profile: picking everything is not full credit", () => {
+    expect(
+      gradeSelection("nclex", "mcq_multi", ["a", "b", "c"], ["a", "b"])
+    ).toEqual({ isCorrect: false, points: { earned: 1, possible: 2 } });
+  });
+
+  it("nclex profile: over-picking a single answer earns nothing", () => {
+    expect(gradeSelection("nclex", "mcq_single", ["a", "b"], ["a"])).toEqual({
+      isCorrect: false,
+      points: { earned: 0, possible: 1 },
+    });
+  });
+
+  it("never yields 0 possible points when no key is on the paper", () => {
+    expect(gradeSelection("nclex", "mcq_multi", ["a"], [])).toEqual({
+      isCorrect: false,
+      points: null,
+    });
+  });
+});
+
+describe("scoring a paper under the nclex profile", () => {
+  const questions = [
+    { questionId: "q1", type: "mcq_single" as const, correctOptionIds: ["a"] },
+    { questionId: "q2", type: "mcq_multi" as const, correctOptionIds: ["a", "b"] },
+    { questionId: "q3", type: "mcq_multi" as const, correctOptionIds: ["c", "d"] },
+  ];
+  const answers = new Map([
+    ["q1", ["a"]],
+    ["q2", ["a"]],
+  ]);
+
+  it("exam mode counts a blank as zero credit", () => {
+    const result = scoreTest(questions, answers, "nclex");
+    expect(result.percentage).toBe(50); // (1 + 0.5 + 0) / 3
+    expect(result.correct).toBe(1);
+    expect(result.questions[2].points).toEqual({ earned: 0, possible: 2 });
+  });
+
+  it("tutor mode leaves the blank out", () => {
+    expect(scoreTutorTest(questions, answers, "nclex").percentage).toBe(75);
+  });
+
+  it("the same answers under the standard profile score as they always have", () => {
+    const result = scoreTest(questions, answers);
+    expect(result.percentage).toBe(33.3);
+    expect(result.questions.every((q) => q.points === null)).toBe(true);
+  });
+});
+
+describe("standard-profile percentages", () => {
+  it("match the original correct/total formula for every paper size", () => {
+    for (let total = 1; total <= 60; total++) {
+      for (let correct = 0; correct <= total; correct++) {
+        const questions = Array.from({ length: total }, (_, i) => ({
+          questionId: `q${i}`,
+          correctOptionIds: ["a"],
+        }));
+        const answers = new Map(
+          questions.map((q, i) => [q.questionId, [i < correct ? "a" : "b"]])
+        );
+        expect(scoreTest(questions, answers).percentage).toBe(
+          Math.round((correct / total) * 1000) / 10
+        );
+      }
+    }
   });
 });

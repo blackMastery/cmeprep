@@ -116,7 +116,13 @@ kind of security boundary. OSCE model answers live in
 candidates by type both ways so OSCE stations never enter MCQ papers and
 vice versa. Exam-mode tests must never be served correctness while in
 progress. `lib/scoring.ts` must not be imported by a Client Component.
-Multi-correct scoring is all-or-nothing in v1.
+`attempts.is_correct` always means full credit. Multi-correct questions are
+all-or-nothing unless the paper's `tests.scoring_profile` is `nclex` (copied
+from the exam at creation; never score from the exam's current value), when
+they earn +1/−1 partial credit in `attempts.points_*` (null = all-or-nothing).
+Every grading path goes through `gradeSelection` in `lib/scoring.ts`; the
+paper score is the mean credit per question. Client Components describe a
+verdict with `lib/credit-core.ts`.
 
 ### Exam documents are paid-only
 

@@ -14,6 +14,7 @@ import {
   reviewDisplayName,
   shouldPromptForReview,
 } from "@/lib/site-reviews-core";
+import { outcomeCounts } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -75,18 +76,38 @@ export default async function ResultsPage(
     ? results.answered - results.correct
     : results.total - results.correct;
 
+  // A paper scored with partial credit needs four counts: "3 of 10 correct"
+  // under a 55% headline would read as a mistake.
+  const partialCredit = results.questions.some((q) => q.points !== null);
+  const counts = outcomeCounts(results.questions);
+
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:py-14">
       {/* Hero score */}
       <div className="text-center">
         <p className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-          {osce ? "OSCE session score" : tutor ? "Tutor session score" : "Your score"}
+          {osce
+            ? "OSCE session score"
+            : partialCredit
+              ? "Practice score"
+              : tutor
+                ? "Tutor session score"
+                : "Your score"}
         </p>
         <p className="mt-2 font-display text-7xl font-semibold tracking-tight text-primary tabular-nums sm:text-8xl">
           {percentage}
           <span className="text-4xl sm:text-5xl">%</span>
         </p>
-        {tutor ? (
+        {partialCredit ? (
+          <p className="mt-3 text-muted-foreground">
+            <span className="font-semibold text-foreground">
+              {counts.correct}
+            </span>{" "}
+            fully correct · {counts.partial} partly correct · {counts.incorrect}{" "}
+            incorrect · {counts.unanswered} unanswered
+            {!tutor && <> · {formatDuration(results.durationSec)} taken</>}
+          </p>
+        ) : tutor ? (
           // Untimed and blanks-don't-count: completion replaces duration.
           <p className="mt-3 text-muted-foreground">
             <span className="font-semibold text-foreground">
@@ -129,6 +150,7 @@ export default async function ResultsPage(
                     <span className="truncate">{subject.subjectName}</span>
                     <span className="shrink-0 tabular-nums text-muted-foreground">
                       {subject.correct}/{subject.total}
+                      {partialCredit && " fully correct"}
                       <span className="ml-2 font-semibold text-foreground">
                         {subject.accuracy}%
                       </span>
@@ -191,6 +213,7 @@ export default async function ResultsPage(
           >
             <Link href={`/tests/${id}/review?filter=wrong`}>
               Review {wrongCount} wrong{" "}
+              {counts.partial > 0 && "or partly correct "}
               {wrongCount === 1 ? "answer" : "answers"}
               <ArrowRight data-icon="inline-end" />
             </Link>

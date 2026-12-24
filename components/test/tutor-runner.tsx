@@ -3,17 +3,16 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Check,
   ChevronLeft,
   ChevronRight,
   Flag,
   LayoutGrid,
   Loader2,
   LogOut,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { TakeQuestion, TakeReveal, TakeState } from "@/lib/tests";
+import { answerOutcome, type Points } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
 import { questionImageUrl } from "@/lib/storage";
 import { QuestionImage } from "@/components/test/question-image";
@@ -31,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
+import { OutcomeBadge } from "@/components/test/outcome-badge";
 import { ExplanationStrip } from "@/components/test/explanation-strip";
 import { QuestionPalette } from "@/components/test/question-palette";
 import { TranslateControl } from "@/components/test/translate-control";
@@ -180,6 +180,7 @@ export function TutorRunner({
         if (!res.ok) throw new Error(String(res.status));
         const data: {
           isCorrect: boolean;
+          points: Points | null;
           selectedOptionIds: string[];
           correctOptionIds: string[];
           explanation: string;
@@ -195,6 +196,7 @@ export function TutorRunner({
         setReveals((prev) =>
           new Map(prev).set(question.questionId, {
             isCorrect: data.isCorrect,
+            points: data.points,
             correctOptionIds: data.correctOptionIds,
             explanation: data.explanation,
           })
@@ -392,7 +394,7 @@ export function TutorRunner({
           index: i,
           answered: r !== undefined || (a?.selected.length ?? 0) > 0,
           flagged: (a?.flagged ?? false) && r === undefined,
-          revealState: r ? (r.isCorrect ? ("correct" as const) : ("incorrect" as const)) : null,
+          revealState: r ? answerOutcome(r) : null,
           dimmed: missedOnly && r?.isCorrect !== false,
         };
       }),
@@ -530,21 +532,7 @@ export function TutorRunner({
             <span className="ml-auto flex items-center gap-2">
               <TranslateControl api={translation} questionId={current.questionId} />
               {isRevealed ? (
-                <span
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
-                    currentReveal.isCorrect
-                      ? "bg-success/10 text-success"
-                      : "bg-destructive/10 text-destructive"
-                  )}
-                >
-                  {currentReveal.isCorrect ? (
-                    <Check className="size-3.5" strokeWidth={3} />
-                  ) : (
-                    <X className="size-3.5" strokeWidth={3} />
-                  )}
-                  {currentReveal.isCorrect ? "Correct" : "Incorrect"}
-                </span>
+                <OutcomeBadge {...currentReveal} />
               ) : (
                 <Button
                   variant="ghost"

@@ -10,9 +10,10 @@ import {
   revealFieldsAllowed,
   type TranslationSource,
 } from "@/lib/translation-core";
+import type { Points } from "@/lib/credit-core";
 import {
   correctOptionsInTest,
-  isSelectionCorrect,
+  gradeSelection,
   scoreOsceOutcomes,
   scoreTest,
   scoreTutorTest,
@@ -31,6 +32,8 @@ export const SUBMIT_GRACE_SEC = 30;
  * OSCE test. */
 export type TakeReveal = {
   isCorrect: boolean;
+  /** Partial credit; absent or null when scored all-or-nothing. */
+  points?: Points | null;
   /** Empty for OSCE stations — their answer key is modelAnswer. */
   correctOptionIds: string[];
   explanation: string;
@@ -228,6 +231,7 @@ export async function getTakeState(
         reveal: reveal
           ? {
               isCorrect: reveal.isCorrect,
+              points: reveal.points,
               correctOptionIds: reveal.correctOptionIds,
               explanation: reveal.explanation,
               ...translatedRevealFields(
@@ -335,6 +339,16 @@ export async function isQuestionRevealed(
   return attempt !== null;
 }
 
+/** An attempts row's stored points; null when it was scored all-or-nothing. */
+export function attemptPoints(row: {
+  points_earned: number | null;
+  points_possible: number | null;
+}): Points | null {
+  return row.points_earned === null || row.points_possible === null
+    ? null
+    : { earned: row.points_earned, possible: row.points_possible };
+}
+
 /**
  * The ONE sanctioned exception to "correctness never reaches an in-progress
  * client": a TUTOR-mode question whose answer the reveal endpoint has graded
@@ -371,12 +385,14 @@ async function loadRevealData(
     await Promise.all([
       admin
         .from("attempts")
-        .select("question_id, selected_option_ids, is_correct")
+        .select(
+          "question_id, selected_option_ids, is_correct, points_earned, points_possible"
+        )
         .eq("test_id", test.id)
         .in("question_id", revealedIds),
       admin
         .from("questions")
-        .select("id, explanation")
+        .select("id, type, explanation")
         .in("id", revealedIds),
       admin
         .from("question_options")
@@ -391,6 +407,7 @@ async function loadRevealData(
   const explanationById = new Map(
     (questions ?? []).map((q) => [q.id, q.explanation as string])
   );
+  const typeById = new Map((questions ?? []).map((q) => [q.id, q.type]));
   const correctByQuestion = new Map<string, string[]>();
   for (const opt of correctOptions ?? []) {
     const list = correctByQuestion.get(opt.question_id) ?? [];
@@ -413,13 +430,16 @@ async function loadRevealData(
     // paints a genuinely correct answer as "Incorrect" while rendering its
     // options all-green, and disagrees with the healed final score.
     const attempt = attemptByQuestion.get(questionId);
-    revealed.set(questionId, {
-      isCorrect:
-        attempt?.is_correct ??
-        isSelectionCorrect(
+    const graded = attempt
+      ? { isCorrect: attempt.is_correct, points: attemptPoints(attempt) }
+      : gradeSelection(
+          test.scoring_profile,
+          typeById.get(questionId),
           stagedSelection.get(questionId) ?? [],
           correctOptionIds
-        ),
+        );
+    revealed.set(questionId, {
+      ...graded,
       correctOptionIds,
       explanation: explanationById.get(questionId) ?? "",
       selectedOptionIds: attempt?.selected_option_ids,
@@ -554,12 +574,24 @@ export async function finalizeTest(
     (links ?? []).map((l) => [l.question_id, l.option_order])
   );
 
-  // The ONLY place is_correct is read.
-  const { data: correctOptions } = await admin
-    .from("question_options")
-    .select("id, question_id, is_correct")
-    .in("question_id", questionIds.length > 0 ? questionIds : [""])
-    .eq("is_correct", true);
+  const [
+    { data: correctOptions, error: keyError },
+    { data: types, error: typesError },
+  ] = await Promise.all([
+    admin
+      .from("question_options")
+      .select("id, question_id, is_correct")
+      .in("question_id", questionIds)
+      .eq("is_correct", true),
+    admin.from("questions").select("id, type").in("id", questionIds),
+  ]);
+  // Grading against a failed read would permanently record wrong verdicts.
+  if (keyError || typesError) {
+    throw new Error(
+      `Failed to load the answer key for test ${testId}: ${(keyError ?? typesError)!.message}`
+    );
+  }
+  const typeById = new Map(types.map((q) => [q.id, q.type]));
 
   const correctByQuestion = new Map<string, string[]>();
   for (const opt of correctOptions ?? []) {
@@ -589,6 +621,7 @@ export async function finalizeTest(
 
   const scoreQuestions = questionIds.map((id) => ({
     questionId: id,
+    type: typeById.get(id),
     // Score against the paper the student actually sat, not the question as
     // it looks now — an admin may have edited it since.
     correctOptionIds: correctOptionsInTest(
@@ -597,7 +630,10 @@ export async function finalizeTest(
     ),
   }));
 
-  // Tutor score is correct/answered — blanks are allowed at Finish and must
+  // The paper's own frozen profile, never the exam's current one.
+  const profile = test.scoring_profile;
+
+  // Tutor score is credit/answered — blanks are allowed at Finish and must
   // not count against the user (completion is tracked separately).
   // OSCE: verdicts already live in the attempts rows written by the grade
   // route — every attempts row IS a graded station (they are written before
@@ -610,8 +646,8 @@ export async function finalizeTest(
         (revealAttempts ?? []).map((a) => ({ isCorrect: a.is_correct }))
       )
     : tutor
-      ? scoreTutorTest(scoreQuestions, answers)
-      : scoreTest(scoreQuestions, answers);
+      ? scoreTutorTest(scoreQuestions, answers, profile)
+      : scoreTest(scoreQuestions, answers, profile);
 
   const attemptRows = result.questions
     // Tutor: attempts for revealed questions only (see `staged` above). The
@@ -624,6 +660,8 @@ export async function finalizeTest(
       question_id: q.questionId,
       selected_option_ids: q.selectedOptionIds,
       is_correct: q.isCorrect,
+      points_earned: q.points?.earned ?? null,
+      points_possible: q.points?.possible ?? null,
       time_spent_sec: timeByQuestion.get(q.questionId) ?? null,
     }));
 

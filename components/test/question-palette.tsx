@@ -1,6 +1,7 @@
 "use client";
 
 import { Flag } from "lucide-react";
+import type { AnswerOutcome } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
 
 export type PaletteEntry = {
@@ -9,7 +10,7 @@ export type PaletteEntry = {
   flagged: boolean;
   /** Tutor mode: the graded outcome once revealed. Exam callers omit it —
    * mid-exam correctness must never be renderable, even here. */
-  revealState?: "correct" | "incorrect" | null;
+  revealState?: AnswerOutcome | null;
   /** Tutor missed-only filter: visually recede without losing the button. */
   dimmed?: boolean;
 };
@@ -26,6 +27,7 @@ export function QuestionPalette({
   const answered = entries.filter((e) => e.answered).length;
   const flagged = entries.filter((e) => e.flagged).length;
   const graded = entries.some((e) => e.revealState != null);
+  const partial = entries.some((e) => e.revealState === "partial");
 
   return (
     <div className="space-y-4">
@@ -53,11 +55,13 @@ export function QuestionPalette({
               aria-label={`Question ${entry.index + 1}${
                 entry.revealState === "correct"
                   ? ", correct"
-                  : entry.revealState === "incorrect"
-                    ? ", incorrect"
-                    : entry.answered
-                      ? ", answered"
-                      : ", not answered"
+                  : entry.revealState === "partial"
+                    ? ", partly correct"
+                    : entry.revealState === "incorrect"
+                      ? ", incorrect"
+                      : entry.answered
+                        ? ", answered"
+                        : ", not answered"
               }${entry.flagged ? ", flagged" : ""}`}
               aria-current={isCurrent ? "true" : undefined}
               className={cn(
@@ -66,11 +70,13 @@ export function QuestionPalette({
                 isCurrent && "ring-2 ring-primary ring-offset-1 ring-offset-background",
                 entry.revealState === "correct"
                   ? "border-success bg-success text-success-foreground"
-                  : entry.revealState === "incorrect"
-                    ? "border-destructive bg-destructive text-destructive-foreground"
-                    : entry.answered
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground hover:border-primary/50",
+                  : entry.revealState === "partial"
+                    ? "border-sun bg-sun text-ink"
+                    : entry.revealState === "incorrect"
+                      ? "border-destructive bg-destructive text-destructive-foreground"
+                      : entry.answered
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:border-primary/50",
                 entry.dimmed && "opacity-35"
               )}
             >
@@ -95,6 +101,12 @@ export function QuestionPalette({
               <span className="size-3 rounded-sm bg-success" aria-hidden="true" />
               <dt>Correct</dt>
             </div>
+            {partial && (
+              <div className="flex items-center gap-2">
+                <span className="size-3 rounded-sm bg-sun" aria-hidden="true" />
+                <dt>Partly correct</dt>
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <span
                 className="size-3 rounded-sm bg-destructive"

@@ -6,6 +6,9 @@ import {
   type CachedTranslation,
 } from "@/lib/translations";
 import type { TranslationSource } from "@/lib/translation-core";
+import type { Points } from "@/lib/credit-core";
+import { creditOf, meanCredit } from "@/lib/scoring";
+import { attemptPoints } from "@/lib/tests";
 import type { Difficulty, QuestionType, Test } from "@/lib/supabase/types";
 
 /** A current cached translation in tests.language. Review only serves
@@ -27,7 +30,10 @@ export type ReviewQuestion = {
   answerText: string | null;
   /** OSCE only: the admin-authored answer key. */
   modelAnswer: string | null;
+  /** Full credit. */
   isCorrect: boolean;
+  /** Partial credit; null when the answer was scored all-or-nothing. */
+  points: Points | null;
   answered: boolean;
   /**
    * Private-bank content the viewer may no longer read (SPEC §4): they left
@@ -43,7 +49,9 @@ export type ReviewQuestion = {
 export type SubjectBreakdown = {
   subjectName: string;
   total: number;
+  /** Fully correct answers. */
   correct: number;
+  /** Mean credit, so partly correct answers count toward it. */
   accuracy: number;
 };
 
@@ -148,7 +156,9 @@ export async function getTestResults(
         .in("question_id", questionIds.length > 0 ? questionIds : [""]),
       admin
         .from("attempts")
-        .select("question_id, selected_option_ids, answer_text, is_correct")
+        .select(
+          "question_id, selected_option_ids, answer_text, is_correct, points_earned, points_possible"
+        )
         .eq("test_id", test.id)
         .eq("user_id", userId),
     ]);
@@ -240,6 +250,7 @@ export async function getTestResults(
         answerText: withheld ? null : (attempt?.answer_text ?? null),
         modelAnswer: withheld ? null : (modelAnswerById.get(q.id) ?? null),
         isCorrect: attempt?.is_correct ?? false,
+        points: attempt ? attemptPoints(attempt) : null,
         // OSCE: an attempts row exists exactly when the station was graded —
         // selected_option_ids is always empty there, so length would paint
         // every graded station "Not answered".
@@ -254,33 +265,28 @@ export async function getTestResults(
   // Per-subject accuracy for the results bars.
   //
   // The denominator must match the headline score's, or the two contradict
-  // each other. Exam mode scores correct/TOTAL — a blank is wrong. Tutor and
-  // OSCE modes score correct/ANSWERED (answered = graded, for OSCE), so a
+  // each other. Exam mode scores credit/TOTAL — a blank is wrong. Tutor and
+  // OSCE modes score credit/ANSWERED (answered = graded, for OSCE), so a
   // skipped question must not drag a subject down, and a subject with
   // nothing answered has no reading at all rather than a fabricated 0%.
   const tutorScoring = test.mode !== "exam";
-  const bySubject = new Map<string, SubjectBreakdown>();
+  const bySubject = new Map<string, ReviewQuestion[]>();
   for (const q of reviewQuestions) {
     if (tutorScoring && !q.answered) continue;
-    const key = q.subjectName;
-    const entry =
-      bySubject.get(key) ??
-      ({
-        subjectName: q.subjectName,
-        total: 0,
-        correct: 0,
-        accuracy: 0,
-      } satisfies SubjectBreakdown);
-    entry.total += 1;
-    if (q.isCorrect) entry.correct += 1;
-    bySubject.set(key, entry);
+    const list = bySubject.get(q.subjectName) ?? [];
+    list.push(q);
+    bySubject.set(q.subjectName, list);
   }
 
-  const breakdown = [...bySubject.values()]
-    .map((b) => ({
-      ...b,
-      accuracy: b.total === 0 ? 0 : Math.round((b.correct / b.total) * 100),
-    }))
+  const breakdown = [...bySubject]
+    .map(
+      ([subjectName, qs]): SubjectBreakdown => ({
+        subjectName,
+        total: qs.length,
+        correct: qs.filter((q) => q.isCorrect).length,
+        accuracy: Math.round(meanCredit(qs.map(creditOf)) * 100),
+      })
+    )
     .sort((a, b) => a.accuracy - b.accuracy);
 
   const durationSec = test.submitted_at
