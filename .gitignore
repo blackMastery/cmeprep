@@ -41,6 +41,9 @@ yarn-error.log*
 /data.sql
 /*.dump
 
+# client question banks — contain answer keys; never commit
+/NCLEX_*.xlsx
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

@@ -5,11 +5,12 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/admin/audit";
-import { nextPosition } from "@/lib/admin/taxonomy";
+import { examHasTests, nextPosition } from "@/lib/admin/taxonomy";
 import {
   examDocumentEditSchema,
   examDocumentSchema,
   examSchema,
+  scoringProfileSchema,
   specialtySchema,
   uuid,
 } from "@/lib/validation";
@@ -171,6 +172,52 @@ export async function setExamAvailability(
       ? `${before.name} is now offered at checkout.`
       : `${before.name} is no longer offered at checkout.`,
   };
+}
+
+/**
+ * Set how the exam scores select-all-that-apply. Refused once the exam has
+ * tests (examHasTests says why). A test started between that check and the
+ * update is harmless: it carries its own frozen copy.
+ */
+export async function setExamScoringProfile(
+  _prev: AdminState,
+  formData: FormData
+): Promise<AdminState> {
+  const user = await requireAdmin();
+
+  const id = uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: "Unknown exam." };
+  const profile = scoringProfileSchema.safeParse(formData.get("scoringProfile"));
+  if (!profile.success) return { error: "Unknown scoring profile." };
+
+  const admin = createAdminClient();
+  const { data: before } = await admin
+    .from("exams")
+    .select("scoring_profile")
+    .eq("id", id.data)
+    .maybeSingle();
+
+  if (!before) return { error: "Unknown exam." };
+  if (before.scoring_profile === profile.data) return { success: "No change." };
+  if (await examHasTests(id.data)) {
+    return {
+      error: "Students have already taken tests in this exam, so its scoring is locked.",
+    };
+  }
+
+  const { error } = await admin
+    .from("exams")
+    .update({ scoring_profile: profile.data })
+    .eq("id", id.data);
+
+  if (error) return { error: "Could not update scoring." };
+
+  await audit(user.id, "exam.scoring_profile", id.data, {
+    before: before.scoring_profile,
+    after: profile.data,
+  });
+  revalidateTaxonomy();
+  return { success: "Scoring saved." };
 }
 
 export async function deleteExam(

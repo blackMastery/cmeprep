@@ -53,6 +53,10 @@ export type Profile = Timestamps & {
   updated_at: string | null;
 };
 
+/** How an exam scores select-all-that-apply: 'standard' is all-or-nothing,
+ * 'nclex' gives partial credit. */
+export type ScoringProfile = "standard" | "nclex";
+
 export type Exam = Timestamps & {
   id: string;
   name: string;
@@ -62,6 +66,7 @@ export type Exam = Timestamps & {
   is_active: boolean;
   /** Private bank owner; null = public catalog. Never sold, never cross-org. */
   org_id: string | null;
+  scoring_profile: ScoringProfile;
 };
 
 export type Specialty = Timestamps & {
@@ -108,13 +113,13 @@ export type Question = Timestamps & {
   difficulty: Difficulty;
   stem: string;
   image_path: string | null;
+  /** Service-role only: revoked from client roles because it can state the
+   * answer. Selecting it (or `*`) through the RLS'd client fails. */
   explanation: string;
   is_published: boolean;
   deleted_at: string | null;
   created_by: string | null;
   updated_at: string | null;
-  /** Service-role only: revoked from client roles because it can state the
-   * answer. Selecting it (or `*`) through the RLS'd client fails. */
   /** Stamped only on CONTENT edits (stem/options/explanation/image) — the
    * question-report pick split's boundary. updated_at moves on publish
    * toggles too and would wipe the evidence that a fix landed. */
@@ -170,6 +175,9 @@ export type Test = Timestamps & {
    * review agree forever; null until the wizard or the first Translate
    * click sets it. */
   language: string | null;
+  /** Copied from the exam at creation, so changing the exam's profile never
+   * re-scores an existing paper. Score from this, never from the exam. */
+  scoring_profile: ScoringProfile;
 };
 
 export type TestQuestion = {
@@ -202,7 +210,11 @@ export type Attempt = {
   /** OSCE only: the graded free-text answer, immutable like the verdict.
    * Review reads this (never test_answers). Null on MCQ rows. */
   answer_text: string | null;
+  /** True only at full credit. */
   is_correct: boolean;
+  /** Partial credit. Both null on standard-profile rows and all history. */
+  points_earned: number | null;
+  points_possible: number | null;
   time_spent_sec: number | null;
   answered_at: string;
 };

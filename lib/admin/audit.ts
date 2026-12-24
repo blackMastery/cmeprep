@@ -31,6 +31,7 @@ export type AuditAction =
   | "exam.delete"
   | "exam.reorder"
   | "exam.availability"
+  | "exam.scoring_profile"
   | "exam.document.create"
   | "exam.document.rename"
   | "exam.document.visibility"

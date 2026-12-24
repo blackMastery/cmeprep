@@ -13,6 +13,7 @@ import {
   renameSpecialty,
   reorderExamLevel,
   setExamAvailability,
+  setExamScoringProfile,
 } from "@/app/admin/exams/actions";
 import type { AdminState } from "@/app/admin/subjects/actions";
 import { Button } from "@/components/ui/button";
@@ -165,9 +166,53 @@ function ExamSettingsCard({ exam }: { exam: ExamWithSpecialties }) {
           <AdminSubmit variant="outline-muted">Save</AdminSubmit>
         </form>
 
+        <ScoringRow exam={exam} />
         <AvailabilityRow exam={exam} />
       </CardContent>
     </Card>
+  );
+}
+
+/** Its own form, for the same reason as AvailabilityRow below. */
+function ScoringRow({ exam }: { exam: ExamWithSpecialties }) {
+  const [state, action] = useActionState<AdminState, FormData>(
+    setExamScoringProfile,
+    null
+  );
+
+  return (
+    <div className="border-t border-border pt-4">
+      <FormMessage error={state?.error} success={state?.success} />
+
+      <form action={action} className="flex flex-wrap items-end gap-3 pt-1">
+        <input type="hidden" name="id" value={exam.id} />
+        <div className="min-w-0 flex-1 space-y-1.5 sm:max-w-xs">
+          <Label htmlFor="exam-scoring">Select-all-that-apply scoring</Label>
+          <select
+            // Remount on save: React resets an uncontrolled form after its
+            // action, back to the defaultValue it first mounted with.
+            key={exam.scoring_profile}
+            id="exam-scoring"
+            name="scoringProfile"
+            defaultValue={exam.scoring_profile}
+            disabled={exam.hasTests}
+            aria-describedby="exam-scoring-help"
+            className="h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50"
+          >
+            <option value="standard">All or nothing (standard)</option>
+            <option value="nclex">Partial credit (NCLEX)</option>
+          </select>
+        </div>
+        {!exam.hasTests && (
+          <AdminSubmit variant="outline-muted">Save scoring</AdminSubmit>
+        )}
+      </form>
+      <p id="exam-scoring-help" className="mt-1.5 text-xs text-muted-foreground">
+        {exam.hasTests
+          ? "Locked, because students have already taken tests in this exam."
+          : "Partial credit adds a point for each right choice and takes one off for each wrong one, never below zero. This locks once a student starts a test."}
+      </p>
+    </div>
   );
 }
 

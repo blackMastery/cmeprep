@@ -27,6 +27,7 @@ import {
   type PlanPrescription,
 } from "@/lib/plan-core";
 import { retryPoolQuestionIds } from "@/lib/plan";
+import { fetchAllRows } from "@/lib/fetch-all";
 import { shuffle } from "@/lib/scoring";
 import type { OrgAssignment, StudyPlanWeek, TestConfig } from "@/lib/supabase/types";
 
@@ -276,7 +277,11 @@ export async function POST(request: Request) {
   // RLS that would otherwise enforce that wall.
   const [access, { data: exam }] = await Promise.all([
     examAccessFrom(admin, user.id, user.profile.role),
-    admin.from("exams").select("id, org_id").eq("id", examId).maybeSingle(),
+    admin
+      .from("exams")
+      .select("id, org_id, scoring_profile")
+      .eq("id", examId)
+      .maybeSingle(),
   ]);
   if (!exam || !canAccessExam(access, { id: exam.id, orgId: exam.org_id })) {
     // Default copy assumes a personal purchase is the fix. When the block is
@@ -379,21 +384,25 @@ export async function POST(request: Request) {
   // ways: an OSCE session grades only free-text stations, and an MCQ test
   // that picked up an option-less OSCE question would deal an unanswerable
   // paper — publishing one OSCE question must never corrupt MCQ tests.
-  let query = admin
-    .from("questions")
-    .select("id, subject_id")
-    .eq("is_published", true)
-    .is("deleted_at", null)
-    .in("subject_id", subjectIds);
+  // The whole pool is read, however large: any cap would make the questions
+  // past it impossible to ever be dealt.
+  const { data: candidates, error: qError } = await fetchAllRows((from, to) => {
+    let query = admin
+      .from("questions")
+      .select("id, subject_id")
+      .eq("is_published", true)
+      .is("deleted_at", null)
+      .in("subject_id", subjectIds);
 
-  query =
-    mode === "osce" ? query.eq("type", "osce") : query.neq("type", "osce");
+    query =
+      mode === "osce" ? query.eq("type", "osce") : query.neq("type", "osce");
 
-  if (difficulty !== "mixed") {
-    query = query.eq("difficulty", difficulty);
-  }
+    if (difficulty !== "mixed") {
+      query = query.eq("difficulty", difficulty);
+    }
 
-  const { data: candidates, error: qError } = await query.limit(500);
+    return query.order("id").range(from, to);
+  });
 
   if (qError) {
     await refundTrial(consumesTrial, user.id, user.profile.trials_used);
@@ -403,7 +412,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!candidates || candidates.length === 0) {
+  if (candidates.length === 0) {
     await refundTrial(consumesTrial, user.id, user.profile.trials_used);
     return NextResponse.json(
       {
@@ -487,6 +496,7 @@ export async function POST(request: Request) {
       total_questions: picked.length,
       assignment_id: assignment?.id ?? null,
       language,
+      scoring_profile: exam.scoring_profile,
     })
     .select("id")
     .single();

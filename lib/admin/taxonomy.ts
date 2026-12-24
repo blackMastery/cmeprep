@@ -107,7 +107,25 @@ export type ExamWithSpecialties = Exam & {
   specialties: SpecialtyWithMeta[];
   /** Rows in `subscriptions` scoped to this exam — blocks hard delete. */
   subscriptionCount: number;
+  /** Any paper was ever dealt from this exam — locks its scoring profile. */
+  hasTests: boolean;
 };
+
+/**
+ * Whether any paper was dealt from this exam. An exam's scoring profile is
+ * locked from then on: papers keep the profile they were created with, so a
+ * later change would leave one exam's scores on two different scales.
+ * Throws on a failed read, so an error can't pass for "no tests".
+ */
+export async function examHasTests(examId: string): Promise<boolean> {
+  const { data, error } = await createAdminClient()
+    .from("tests")
+    .select("id")
+    .eq("config->>exam_id", examId)
+    .limit(1);
+  if (error) throw new Error(`Could not check tests: ${error.message}`);
+  return data.length > 0;
+}
 
 /** One exam and its specialties — everything the detail page manages. */
 export async function getExam(id: string): Promise<ExamWithSpecialties | null> {
@@ -116,15 +134,19 @@ export async function getExam(id: string): Promise<ExamWithSpecialties | null> {
   if (!found) return null;
 
   const admin = createAdminClient();
-  const { count: subscriptionCount } = await admin
-    .from("subscriptions")
-    .select("id", { count: "exact", head: true })
-    .eq("exam_id", id);
+  const [{ count: subscriptionCount }, hasTests] = await Promise.all([
+    admin
+      .from("subscriptions")
+      .select("id", { count: "exact", head: true })
+      .eq("exam_id", id),
+    examHasTests(id),
+  ]);
 
   const { specialties, ...exam } = found;
   return {
     ...exam,
     subscriptionCount: subscriptionCount ?? 0,
+    hasTests,
     specialties: specialties.map(({ subjects, ...sp }) => ({
       ...sp,
       ...rollUp(subjects),

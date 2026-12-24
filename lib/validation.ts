@@ -305,6 +305,8 @@ export const examSchema = z.object({
   code: z.string().trim().max(20, "Code is too long").optional(),
 });
 
+export const scoringProfileSchema = z.enum(["standard", "nclex"]);
+
 /**
  * A document row, as the confirm action receives it. The upload has already
  * happened by then, so `path`/`fileName`/`fileSize`/`contentType` describe an
