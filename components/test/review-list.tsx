@@ -2,13 +2,15 @@
 
 import { memo, useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { ReviewQuestion } from "@/lib/results";
+import type { ReviewQuestion, TestResults } from "@/lib/results";
+import { CASE_SIZE } from "@/lib/nclex-core";
 import { answerOutcome } from "@/lib/credit-core";
 import { cn } from "@/lib/utils";
 import { questionImageUrl } from "@/lib/storage";
 import { QuestionImage } from "@/components/test/question-image";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import { CaseChart } from "@/components/test/case-chart";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
 import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { OutcomeBadge } from "@/components/test/outcome-badge";
@@ -33,6 +35,7 @@ const LETTERS = "ABCDEFGH".split("");
 
 export function ReviewList({
   questions,
+  charts = {},
   initialWrongOnly,
   initialBookmarkedIds = [],
   notesByQuestion = {},
@@ -42,6 +45,8 @@ export function ReviewList({
   initialLanguage = null,
 }: {
   questions: ReviewQuestion[];
+  /** Case studies by id, for the chart above each case's items. */
+  charts?: TestResults["charts"];
   initialWrongOnly: boolean;
   initialBookmarkedIds?: string[];
   notesByQuestion?: Record<string, string>;
@@ -114,8 +119,19 @@ export function ReviewList({
         </Card>
       ) : (
         <ol className="space-y-6">
-          {visible.map((q) => (
-            <li key={q.questionId}>
+          {visible.map((q, i) => (
+            <li key={q.questionId} className="space-y-6">
+              {/* Once per case, above its first item still in the list. */}
+              {q.case &&
+                charts[q.case.id] &&
+                visible[i - 1]?.case?.id !== q.case.id && (
+                  <CaseChart
+                    finished
+                    title={`Case study: ${charts[q.case.id].title}`}
+                    panels={charts[q.case.id].panels}
+                    position={q.case.position}
+                  />
+                )}
               <ReviewCard
                 question={q}
                 initialBookmarked={initialBookmarkedIds.includes(q.questionId)}
@@ -227,6 +243,11 @@ function ReviewCardInner({
             Q{question.position + 1}
           </span>
           <Badge variant="secondary">{question.subjectName}</Badge>
+          {question.case && (
+            <Badge variant="outline">
+              Case study · {question.case.position} of {CASE_SIZE}
+            </Badge>
+          )}
           {/* The right-hand cluster keeps its alignment whether or not the
               Translate control renders — and matches the withheld card. */}
           <span className="ml-auto flex items-center gap-2">

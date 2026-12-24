@@ -8,6 +8,8 @@ import {
 import { isTranslatable, type TranslationSource } from "@/lib/translation-core";
 import { isAnswered, type NgnContent, type SlotMap } from "@/lib/ngn-core";
 import { loadNgnItems } from "@/lib/ngn";
+import { loadCaseCharts, type CaseChart } from "@/lib/cases";
+import type { CaseRef } from "@/lib/nclex-core";
 import type { Points } from "@/lib/credit-core";
 import { creditOf, meanCredit } from "@/lib/scoring";
 import { attemptPoints } from "@/lib/tests";
@@ -31,6 +33,8 @@ export type ReviewQuestion = {
   /** NGN only: the item as dealt, its key, and the graded response. Null
    * when withheld, like the options. */
   ngn: { content: NgnContent; key: SlotMap; response: SlotMap | null } | null;
+  /** Set on case study items; the chart is in TestResults.charts. */
+  case: CaseRef | null;
   /** False hides the Translate button (see isTranslatable). */
   translatable: boolean;
   /** OSCE only: the graded free-text answer (from attempts). */
@@ -65,6 +69,8 @@ export type SubjectBreakdown = {
 export type TestResults = {
   test: Test;
   questions: ReviewQuestion[];
+  /** Case studies by id. Empty of any whose items are withheld. */
+  charts: Record<string, CaseChart>;
   breakdown: SubjectBreakdown[];
   correct: number;
   total: number;
@@ -80,6 +86,7 @@ type QuestionRow = {
   image_path: string | null;
   explanation: string;
   case_id: string | null;
+  case_position: number | null;
   subjects: { name: string } | null;
 };
 
@@ -158,7 +165,7 @@ export async function getTestResults(
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, case_position, subjects(name)"
         )
         .in("id", questionIds.length > 0 ? questionIds : [""]),
       // position/deleted_at feed the translation hash's live option set.
@@ -269,6 +276,10 @@ export async function getTestResults(
                 response: attempt?.response ?? null,
               }
             : null,
+        case:
+          q.case_id !== null && q.case_position !== null
+            ? { id: q.case_id, position: q.case_position }
+            : null,
         translatable: isTranslatable(q),
         answerText: withheld ? null : (attempt?.answer_text ?? null),
         modelAnswer: withheld ? null : (modelAnswerById.get(q.id) ?? null),
@@ -287,6 +298,12 @@ export async function getTestResults(
       },
     ];
   });
+
+  // The chart is the org's content too, so it goes with withheld items.
+  const charts = await loadCaseCharts(
+    admin,
+    reviewQuestions.map((q) => (q.withheld ? null : (q.case?.id ?? null)))
+  );
 
   // Per-subject accuracy for the results bars.
   //
@@ -329,6 +346,7 @@ export async function getTestResults(
   return {
     test,
     questions: reviewQuestions,
+    charts: Object.fromEntries(charts),
     breakdown,
     correct: reviewQuestions.filter((q) => q.isCorrect).length,
     total: reviewQuestions.length,

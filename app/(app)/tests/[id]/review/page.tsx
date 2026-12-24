@@ -81,6 +81,7 @@ export default async function ReviewPage(
 
       <ReviewList
         questions={results.questions}
+        charts={results.charts}
         initialWrongOnly={filter === "wrong"}
         initialBookmarkedIds={(bookmarkRows ?? []).map((b) => b.question_id)}
         notesByQuestion={notesByQuestion}

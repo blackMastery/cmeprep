@@ -30,6 +30,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { CASE_SIZE } from "@/lib/nclex-core";
+import { CaseChart } from "@/components/test/case-chart";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
 import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { OutcomeBadge } from "@/components/test/outcome-badge";
@@ -426,6 +428,7 @@ export function TutorRunner({
         const r = reveals.get(q.questionId);
         return {
           index: i,
+          caseId: q.case?.id ?? null,
           answered: r !== undefined || isAnswered(q, a),
           flagged: (a?.flagged ?? false) && r === undefined,
           revealState: r ? answerOutcome(r) : null,
@@ -458,6 +461,9 @@ export function TutorRunner({
   const isRevealed = currentReveal !== null;
   const shown = translation.translationFor(current.questionId);
   const stemAttrs = translatedAttrs(shown?.language ?? null);
+  const chart = current.case ? (state.charts[current.case.id] ?? null) : null;
+  // A chart beside the question needs the extra width.
+  const pageWidth = chart ? "max-w-7xl" : "max-w-5xl";
 
   const palette = (
     <div className="space-y-3">
@@ -495,7 +501,7 @@ export function TutorRunner({
     <div className="flex min-h-svh flex-col bg-background">
       {/* Sticky top bar: progress, tally, autosave, save & exit */}
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4">
+        <div className={cn("mx-auto flex h-14 w-full items-center gap-3 px-4", pageWidth)}>
           <span className="text-sm font-medium tabular-nums">
             {index + 1}
             <span className="text-muted-foreground">/{questions.length}</span>
@@ -556,202 +562,227 @@ export function TutorRunner({
         />
       </header>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 gap-8 px-4 py-6 lg:py-10">
-        {/* Question column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{current.subjectName}</Badge>
-            {/* The right-hand cluster keeps its alignment whether or not the
-                Translate control renders (it doesn't when no language is on). */}
-            <span className="ml-auto flex items-center gap-2">
-              {current.translatable && (
-                <TranslateControl api={translation} questionId={current.questionId} />
+      <div
+        className={cn(
+          "mx-auto flex w-full flex-1 gap-8 px-4 py-6 lg:py-10",
+          pageWidth
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 flex-1",
+            chart && "flex-col gap-5 lg:flex-row lg:gap-8"
+          )}
+        >
+          {chart && current.case && (
+            <CaseChart
+              key={current.case.id}
+              panels={chart}
+              position={current.case.position}
+              className="lg:sticky lg:top-24 lg:w-1/2 lg:shrink-0 lg:self-start"
+            />
+          )}
+          {/* Question column */}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{current.subjectName}</Badge>
+              {current.case && (
+                <Badge variant="outline">
+                  Case study · {current.case.position} of {CASE_SIZE}
+                </Badge>
               )}
-              {isRevealed ? (
-                <OutcomeBadge {...currentReveal} />
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={toggleFlag}
-                  className={cn(answer?.flagged && "text-primary")}
-                  aria-pressed={answer?.flagged ?? false}
-                >
-                  <Flag
-                    className={cn(answer?.flagged && "fill-current")}
-                    data-icon="inline-start"
-                  />
-                  {answer?.flagged ? "Flagged" : "Flag"}
-                </Button>
-              )}
-            </span>
-          </div>
-
-          <TranslationNotice api={translation} />
-
-          {/* The question stem is the hero — brand face, generous leading */}
-          <h1
-            className="font-display text-xl leading-relaxed text-foreground sm:text-2xl sm:leading-relaxed"
-            {...stemAttrs}
-          >
-            {shown?.stem ?? current.stem}
-          </h1>
-
-          {questionImageUrl(current.imagePath) && (
-            <div className="mt-4">
-              <QuestionImage src={questionImageUrl(current.imagePath)!} />
-            </div>
-          )}
-
-          {isMulti && !isRevealed && (
-            <p className="mt-3 text-sm font-medium text-primary">
-              Select all that apply, then check your answer.
-            </p>
-          )}
-
-          {current.type === "ngn" && (
-            <div className="mt-6">
-              <NgnQuestion
-                key={current.questionId}
-                content={current.ngn}
-                response={answer?.response ?? null}
-                onChange={respond}
-                disabled={pendingReveal || isRevealed}
-                review={currentReveal?.answerKey ?? null}
-              />
-            </div>
-          )}
-
-          <div className="mt-6 space-y-3">
-            {current.options.map((opt, i) => {
-              const selected = isRevealed
-                ? (answer?.selected.includes(opt.id) ?? false)
-                : isMulti
-                  ? (answer?.selected.includes(opt.id) ?? false)
-                  : highlightedId === opt.id;
-
-              let optState: AnswerState = "idle";
-              if (currentReveal) {
-                const isCorrectOption = currentReveal.correctOptionIds.includes(
-                  opt.id
-                );
-                if (selected && isCorrectOption) optState = "correct";
-                else if (selected && !isCorrectOption) optState = "incorrect";
-                else if (!selected && isCorrectOption) optState = "missed";
-              }
-
-              return (
-                <AnswerOption
-                  key={opt.id}
-                  id={opt.id}
-                  groupName={`q-${current.questionId}`}
-                  letter={LETTERS[i] ?? String(i + 1)}
-                  multi={isMulti}
-                  selected={selected}
-                  state={optState}
-                  disabled={isRevealed || pendingReveal}
-                  onSelect={select}
-                  {...optionTranslation(shown, opt)}
-                />
-              );
-            })}
-          </div>
-
-          {(isMulti || current.type === "ngn") && !isRevealed && (
-            <div className="mt-5">
-              <Button
-                onClick={() =>
-                  void (current.type === "ngn"
-                    ? reveal(current, [], answer?.response ?? {})
-                    : reveal(current, answer?.selected ?? []))
-                }
-                disabled={
-                  pendingReveal ||
-                  (current.type === "ngn"
-                    ? !current.ngn ||
-                      !isComplete(current.ngn, answer?.response ?? null)
-                    : !isAnswered(current, answer))
-                }
-              >
-                {pendingReveal ? (
-                  <>
-                    <Loader2 className="animate-spin" data-icon="inline-start" />
-                    Checking…
-                  </>
-                ) : (
-                  "Check answer"
+              {/* The right-hand cluster keeps its alignment whether or not the
+                  Translate control renders (it doesn't when no language is on). */}
+              <span className="ml-auto flex items-center gap-2">
+                {current.translatable && (
+                  <TranslateControl api={translation} questionId={current.questionId} />
                 )}
-              </Button>
+                {isRevealed ? (
+                  <OutcomeBadge {...currentReveal} />
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleFlag}
+                    className={cn(answer?.flagged && "text-primary")}
+                    aria-pressed={answer?.flagged ?? false}
+                  >
+                    <Flag
+                      className={cn(answer?.flagged && "fill-current")}
+                      data-icon="inline-start"
+                    />
+                    {answer?.flagged ? "Flagged" : "Flag"}
+                  </Button>
+                )}
+              </span>
             </div>
-          )}
 
-          {isRevealed && (
-            <div className="mt-6 space-y-4">
-              <ExplanationStrip
-                explanation={shown?.explanation ?? currentReveal.explanation}
-                translated={
-                  shown?.explanation !== undefined
-                    ? { language: shown.language }
-                    : null
-                }
-              />
-              {/* Tutor mode: the full dialog, offered only after the reveal —
-                  the student has seen the key they're disputing. Keyed like
-                  the note/bookmark below. */}
-              <ReportQuestionDialog
-                key={`report-${current.questionId}`}
-                testId={test.id}
-                questionId={current.questionId}
-                reported={reportedIds.has(current.questionId)}
-                onReported={() =>
-                  setReportedIds((prev) => new Set(prev).add(current.questionId))
-                }
-                translationLanguage={shown?.language ?? null}
-              />
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 flex-1">
-                  {/* Keyed by question: both children seed their state from
-                      props with useState, which only runs on mount. Without a
-                      key React reuses one instance across the whole session,
-                      so stepping between questions carried the previous
-                      question's note and bookmark over — and saving then wrote
-                      that note onto the wrong question. */}
-                  <QuestionNoteEditor
-                    key={current.questionId}
-                    questionId={current.questionId}
-                    initialBody={notesByQuestion[current.questionId] ?? null}
-                  />
-                </div>
-                <BookmarkToggle
+            <TranslationNotice api={translation} />
+
+            {/* The question stem is the hero — brand face, generous leading */}
+            <h1
+              className="font-display text-xl leading-relaxed text-foreground sm:text-2xl sm:leading-relaxed"
+              {...stemAttrs}
+            >
+              {shown?.stem ?? current.stem}
+            </h1>
+
+            {questionImageUrl(current.imagePath) && (
+              <div className="mt-4">
+                <QuestionImage src={questionImageUrl(current.imagePath)!} />
+              </div>
+            )}
+
+            {isMulti && !isRevealed && (
+              <p className="mt-3 text-sm font-medium text-primary">
+                Select all that apply, then check your answer.
+              </p>
+            )}
+
+            {current.type === "ngn" && (
+              <div className="mt-6">
+                <NgnQuestion
                   key={current.questionId}
-                  questionId={current.questionId}
-                  initialBookmarked={initialBookmarkedIds.includes(
-                    current.questionId
-                  )}
+                  content={current.ngn}
+                  response={answer?.response ?? null}
+                  onChange={respond}
+                  disabled={pendingReveal || isRevealed}
+                  review={currentReveal?.answerKey ?? null}
                 />
               </div>
-            </div>
-          )}
-
-          {/* Desktop nav */}
-          <div className="mt-8 hidden items-center gap-3 sm:flex">
-            <Button
-              variant="outline-muted"
-              onClick={() => step(-1)}
-              disabled={index === 0}
-            >
-              <ChevronLeft data-icon="inline-start" />
-              Previous
-            </Button>
-
-            {index === questions.length - 1 ? (
-              finishDialog(false)
-            ) : (
-              <Button onClick={() => step(1)} className="ml-auto">
-                Next
-                <ChevronRight data-icon="inline-end" />
-              </Button>
             )}
+
+            <div className="mt-6 space-y-3">
+              {current.options.map((opt, i) => {
+                const selected = isRevealed
+                  ? (answer?.selected.includes(opt.id) ?? false)
+                  : isMulti
+                    ? (answer?.selected.includes(opt.id) ?? false)
+                    : highlightedId === opt.id;
+
+                let optState: AnswerState = "idle";
+                if (currentReveal) {
+                  const isCorrectOption = currentReveal.correctOptionIds.includes(
+                    opt.id
+                  );
+                  if (selected && isCorrectOption) optState = "correct";
+                  else if (selected && !isCorrectOption) optState = "incorrect";
+                  else if (!selected && isCorrectOption) optState = "missed";
+                }
+
+                return (
+                  <AnswerOption
+                    key={opt.id}
+                    id={opt.id}
+                    groupName={`q-${current.questionId}`}
+                    letter={LETTERS[i] ?? String(i + 1)}
+                    multi={isMulti}
+                    selected={selected}
+                    state={optState}
+                    disabled={isRevealed || pendingReveal}
+                    onSelect={select}
+                    {...optionTranslation(shown, opt)}
+                  />
+                );
+              })}
+            </div>
+
+            {(isMulti || current.type === "ngn") && !isRevealed && (
+              <div className="mt-5">
+                <Button
+                  onClick={() =>
+                    void (current.type === "ngn"
+                      ? reveal(current, [], answer?.response ?? {})
+                      : reveal(current, answer?.selected ?? []))
+                  }
+                  disabled={
+                    pendingReveal ||
+                    (current.type === "ngn"
+                      ? !current.ngn ||
+                        !isComplete(current.ngn, answer?.response ?? null)
+                      : !isAnswered(current, answer))
+                  }
+                >
+                  {pendingReveal ? (
+                    <>
+                      <Loader2 className="animate-spin" data-icon="inline-start" />
+                      Checking…
+                    </>
+                  ) : (
+                    "Check answer"
+                  )}
+                </Button>
+              </div>
+            )}
+
+            {isRevealed && (
+              <div className="mt-6 space-y-4">
+                <ExplanationStrip
+                  explanation={shown?.explanation ?? currentReveal.explanation}
+                  translated={
+                    shown?.explanation !== undefined
+                      ? { language: shown.language }
+                      : null
+                  }
+                />
+                {/* Tutor mode: the full dialog, offered only after the reveal —
+                    the student has seen the key they're disputing. Keyed like
+                    the note/bookmark below. */}
+                <ReportQuestionDialog
+                  key={`report-${current.questionId}`}
+                  testId={test.id}
+                  questionId={current.questionId}
+                  reported={reportedIds.has(current.questionId)}
+                  onReported={() =>
+                    setReportedIds((prev) => new Set(prev).add(current.questionId))
+                  }
+                  translationLanguage={shown?.language ?? null}
+                />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
+                    {/* Keyed by question: both children seed their state from
+                        props with useState, which only runs on mount. Without a
+                        key React reuses one instance across the whole session,
+                        so stepping between questions carried the previous
+                        question's note and bookmark over — and saving then wrote
+                        that note onto the wrong question. */}
+                    <QuestionNoteEditor
+                      key={current.questionId}
+                      questionId={current.questionId}
+                      initialBody={notesByQuestion[current.questionId] ?? null}
+                    />
+                  </div>
+                  <BookmarkToggle
+                    key={current.questionId}
+                    questionId={current.questionId}
+                    initialBookmarked={initialBookmarkedIds.includes(
+                      current.questionId
+                    )}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Desktop nav */}
+            <div className="mt-8 hidden items-center gap-3 sm:flex">
+              <Button
+                variant="outline-muted"
+                onClick={() => step(-1)}
+                disabled={index === 0}
+              >
+                <ChevronLeft data-icon="inline-start" />
+                Previous
+              </Button>
+
+              {index === questions.length - 1 ? (
+                finishDialog(false)
+              ) : (
+                <Button onClick={() => step(1)} className="ml-auto">
+                  Next
+                  <ChevronRight data-icon="inline-end" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

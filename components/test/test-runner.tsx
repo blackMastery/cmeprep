@@ -18,6 +18,8 @@ import { QuestionImage } from "@/components/test/question-image";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { CASE_SIZE } from "@/lib/nclex-core";
+import { CaseChart } from "@/components/test/case-chart";
 import { AnswerOption } from "@/components/test/answer-option";
 import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { TranslateControl } from "@/components/test/translate-control";
@@ -239,6 +241,7 @@ export function TestRunner({
         const a = answers.get(q.questionId);
         return {
           index: i,
+          caseId: q.case?.id ?? null,
           answered: isAnswered(q, a),
           flagged: a?.flagged ?? false,
         };
@@ -262,6 +265,9 @@ export function TestRunner({
   const isMulti = current.type === "mcq_multi";
   const shown = translation.translationFor(current.questionId);
   const stemAttrs = translatedAttrs(shown?.language ?? null);
+  const chart = current.case ? (state.charts[current.case.id] ?? null) : null;
+  // A chart beside the question needs the extra width.
+  const pageWidth = chart ? "max-w-7xl" : "max-w-5xl";
 
   const palette = (
     <QuestionPalette entries={paletteEntries} current={index} onJump={go} />
@@ -271,7 +277,7 @@ export function TestRunner({
     <div className="flex min-h-svh flex-col bg-background">
       {/* Sticky top bar: timer, progress, autosave */}
       <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-5xl items-center gap-3 px-4">
+        <div className={cn("mx-auto flex h-14 w-full items-center gap-3 px-4", pageWidth)}>
           <span className="text-sm font-medium tabular-nums">
             {index + 1}
             <span className="text-muted-foreground">/{questions.length}</span>
@@ -322,117 +328,142 @@ export function TestRunner({
         />
       </header>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 gap-8 px-4 py-6 lg:py-10">
-        {/* Question column */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">{current.subjectName}</Badge>
-            {/* The right-hand cluster keeps its alignment whether or not the
-                Translate control renders (it doesn't when no language is on). */}
-            <span className="ml-auto flex items-center gap-2">
-              {current.translatable && (
-                <TranslateControl api={translation} questionId={current.questionId} />
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={toggleFlag}
-                className={cn(answer?.flagged && "text-primary")}
-                aria-pressed={answer?.flagged ?? false}
-              >
-                <Flag
-                  className={cn(answer?.flagged && "fill-current")}
-                  data-icon="inline-start"
-                />
-                {answer?.flagged ? "Flagged" : "Flag"}
-              </Button>
-            </span>
-          </div>
-
-          <TranslationNotice api={translation} />
-
-          {/* The question stem is the hero — brand face, generous leading */}
-          <h1
-            className="font-display text-xl leading-relaxed text-foreground sm:text-2xl sm:leading-relaxed"
-            {...stemAttrs}
-          >
-            {shown?.stem ?? current.stem}
-          </h1>
-
-          {questionImageUrl(current.imagePath) && (
-            <div className="mt-4">
-              <QuestionImage src={questionImageUrl(current.imagePath)!} />
-            </div>
+      <div
+        className={cn(
+          "mx-auto flex w-full flex-1 gap-8 px-4 py-6 lg:py-10",
+          pageWidth
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 flex-1",
+            chart && "flex-col gap-5 lg:flex-row lg:gap-8"
           )}
-
-          {/* A small text link under the stem, no shortcut — deliberately
-              unlike the review flag above. */}
-          <div className="mt-2">
-            <ReportQuestionTap
-              testId={test.id}
-              questionId={current.questionId}
-              report={reports.get(current.questionId) ?? null}
-              onChange={(next) => setReport(current.questionId, next)}
-              language={shown?.language}
+        >
+          {chart && current.case && (
+            <CaseChart
+              key={current.case.id}
+              panels={chart}
+              position={current.case.position}
+              className="lg:sticky lg:top-24 lg:w-1/2 lg:shrink-0 lg:self-start"
             />
-          </div>
-
-          {isMulti && (
-            <p className="mt-3 text-sm font-medium text-primary">
-              Select all that apply.
-            </p>
           )}
+          {/* Question column */}
+          <div className="flex min-w-0 flex-1 flex-col">
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{current.subjectName}</Badge>
+              {current.case && (
+                <Badge variant="outline">
+                  Case study · {current.case.position} of {CASE_SIZE}
+                </Badge>
+              )}
+              {/* The right-hand cluster keeps its alignment whether or not the
+                  Translate control renders (it doesn't when no language is on). */}
+              <span className="ml-auto flex items-center gap-2">
+                {current.translatable && (
+                  <TranslateControl api={translation} questionId={current.questionId} />
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={toggleFlag}
+                  className={cn(answer?.flagged && "text-primary")}
+                  aria-pressed={answer?.flagged ?? false}
+                >
+                  <Flag
+                    className={cn(answer?.flagged && "fill-current")}
+                    data-icon="inline-start"
+                  />
+                  {answer?.flagged ? "Flagged" : "Flag"}
+                </Button>
+              </span>
+            </div>
 
-          {current.type === "ngn" && (
-            <div className="mt-6">
-              <NgnQuestion
-                key={current.questionId}
-                content={current.ngn}
-                response={answer?.response ?? null}
-                onChange={respond}
+            <TranslationNotice api={translation} />
+
+            {/* The question stem is the hero — brand face, generous leading */}
+            <h1
+              className="font-display text-xl leading-relaxed text-foreground sm:text-2xl sm:leading-relaxed"
+              {...stemAttrs}
+            >
+              {shown?.stem ?? current.stem}
+            </h1>
+
+            {questionImageUrl(current.imagePath) && (
+              <div className="mt-4">
+                <QuestionImage src={questionImageUrl(current.imagePath)!} />
+              </div>
+            )}
+
+            {/* A small text link under the stem, no shortcut — deliberately
+                unlike the review flag above. */}
+            <div className="mt-2">
+              <ReportQuestionTap
+                testId={test.id}
+                questionId={current.questionId}
+                report={reports.get(current.questionId) ?? null}
+                onChange={(next) => setReport(current.questionId, next)}
+                language={shown?.language}
               />
             </div>
-          )}
 
-          <div className="mt-6 space-y-3">
-            {current.options.map((opt, i) => (
-              <AnswerOption
-                key={opt.id}
-                id={opt.id}
-                groupName={`q-${current.questionId}`}
-                letter={LETTERS[i] ?? String(i + 1)}
-                multi={isMulti}
-                selected={answer?.selected.includes(opt.id) ?? false}
-                onSelect={select}
-                {...optionTranslation(shown, opt)}
-              />
-            ))}
-          </div>
-
-          {/* Desktop nav */}
-          <div className="mt-8 hidden items-center gap-3 sm:flex">
-            <Button
-              variant="outline-muted"
-              onClick={() => go(index - 1)}
-              disabled={index === 0}
-            >
-              <ChevronLeft data-icon="inline-start" />
-              Previous
-            </Button>
-
-            {index === questions.length - 1 ? (
-              <SubmitDialog
-                unanswered={unansweredCount}
-                total={questions.length}
-                submitting={submitting}
-                onConfirm={submit}
-              />
-            ) : (
-              <Button onClick={() => go(index + 1)} className="ml-auto">
-                Next
-                <ChevronRight data-icon="inline-end" />
-              </Button>
+            {isMulti && (
+              <p className="mt-3 text-sm font-medium text-primary">
+                Select all that apply.
+              </p>
             )}
+
+            {current.type === "ngn" && (
+              <div className="mt-6">
+                <NgnQuestion
+                  key={current.questionId}
+                  content={current.ngn}
+                  response={answer?.response ?? null}
+                  onChange={respond}
+                />
+              </div>
+            )}
+
+            <div className="mt-6 space-y-3">
+              {current.options.map((opt, i) => (
+                <AnswerOption
+                  key={opt.id}
+                  id={opt.id}
+                  groupName={`q-${current.questionId}`}
+                  letter={LETTERS[i] ?? String(i + 1)}
+                  multi={isMulti}
+                  selected={answer?.selected.includes(opt.id) ?? false}
+                  onSelect={select}
+                  {...optionTranslation(shown, opt)}
+                />
+              ))}
+            </div>
+
+            {/* Desktop nav */}
+            <div className="mt-8 hidden items-center gap-3 sm:flex">
+              <Button
+                variant="outline-muted"
+                onClick={() => go(index - 1)}
+                disabled={index === 0}
+              >
+                <ChevronLeft data-icon="inline-start" />
+                Previous
+              </Button>
+
+              {index === questions.length - 1 ? (
+                <SubmitDialog
+                  unanswered={unansweredCount}
+                  total={questions.length}
+                  submitting={submitting}
+                  onConfirm={submit}
+                />
+              ) : (
+                <Button onClick={() => go(index + 1)} className="ml-auto">
+                  Next
+                  <ChevronRight data-icon="inline-end" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
 

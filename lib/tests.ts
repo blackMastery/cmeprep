@@ -14,6 +14,8 @@ import {
 import type { Points } from "@/lib/credit-core";
 import { responseIssue, type NgnContent, type SlotMap } from "@/lib/ngn-core";
 import { loadNgnContent, loadNgnItems } from "@/lib/ngn";
+import { loadCaseCharts } from "@/lib/cases";
+import type { CaseRef, ChartPanel } from "@/lib/nclex-core";
 import {
   correctOptionsInTest,
   gradeNgn,
@@ -79,6 +81,8 @@ export type TakeQuestion = {
   ngn: NgnContent | null;
   /** NGN only: the staged (or graded) response. */
   response: SlotMap | null;
+  /** Set on case study items; the chart is in TakeState.charts. */
+  case: CaseRef | null;
   /** False hides the Translate button (see isTranslatable). */
   translatable: boolean;
   /** OSCE only: staged (or graded) free text. Null on MCQ questions. */
@@ -95,6 +99,10 @@ export type TakeQuestion = {
 export type TakeState = {
   test: Test;
   questions: TakeQuestion[];
+  /** Patient charts by case id. Holds every panel, later ones included: the
+   * runner hides those. They can hint at an answer but are never the key. No
+   * case title here, since it can name the diagnosis. */
+  charts: Record<string, ChartPanel[]>;
   /** Server clock at render, so the client can correct for drift. */
   serverNow: string;
 };
@@ -108,6 +116,7 @@ type QuestionRow = {
   /** Server-side only — feeds the translation hash, never the client. */
   explanation: string;
   case_id: string | null;
+  case_position: number | null;
   subjects: { name: string } | null;
 };
 
@@ -155,7 +164,7 @@ export async function getTakeState(
     .order("position");
 
   if (!links || links.length === 0) {
-    return { test, questions: [], serverNow: new Date().toISOString() };
+    return { test, questions: [], charts: {}, serverNow: new Date().toISOString() };
   }
 
   const questionIds = links.map((l) => l.question_id);
@@ -169,7 +178,7 @@ export async function getTakeState(
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, case_position, subjects(name)"
         )
         .in("id", questionIds),
       // Retired options included: the frozen option_order may still name
@@ -200,7 +209,7 @@ export async function getTakeState(
   // them does any work; the translation read runs alongside whichever it is,
   // and only when the paper has a language (a hash-verified cache read,
   // never OpenAI).
-  const [revealByQuestion, osceRevealByQuestion, translations] =
+  const [revealByQuestion, osceRevealByQuestion, translations, charts] =
     await Promise.all([
       loadRevealData(admin, test, links, answers ?? []),
       loadOsceRevealData(admin, test, answers ?? []),
@@ -213,6 +222,10 @@ export async function getTakeState(
             optionRows
           )
         : Promise.resolve(new Map<string, CachedTranslation>()),
+      loadCaseCharts(
+        admin,
+        [...questionById.values()].map((q) => q.case_id)
+      ),
     ]);
 
   const take: TakeQuestion[] = links.flatMap((link) => {
@@ -244,6 +257,10 @@ export async function getTakeState(
           reveal?.selectedOptionIds ?? answer?.selected_option_ids ?? [],
         ngn: ngnByQuestion.get(link.question_id) ?? null,
         response: reveal?.response ?? answer?.response ?? null,
+        case:
+          q.case_id !== null && q.case_position !== null
+            ? { id: q.case_id, position: q.case_position }
+            : null,
         translatable: isTranslatable(q),
         answerText: osceReveal?.answerText ?? answer?.answer_text ?? null,
         flagged: answer?.flagged ?? false,
@@ -283,7 +300,12 @@ export async function getTakeState(
     ];
   });
 
-  return { test, questions: take, serverNow: new Date().toISOString() };
+  return {
+    test,
+    questions: take,
+    charts: Object.fromEntries([...charts].map(([id, c]) => [id, c.panels])),
+    serverNow: new Date().toISOString(),
+  };
 }
 
 /**

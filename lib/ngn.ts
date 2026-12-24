@@ -117,18 +117,23 @@ export async function latestNgnVersionNumbers(
   admin: Admin,
   questionIds: readonly string[]
 ): Promise<Map<string, number>> {
-  if (questionIds.length === 0) return new Map();
-  const { data, error } = await fetchAllRows((from, to) =>
-    admin
-      .from("question_ngn")
-      .select("question_id, version")
-      .in("question_id", [...questionIds])
-      .order("question_id")
-      .order("version")
-      .range(from, to)
-  );
-  if (error) throw new Error(`Failed to load NGN versions: ${error.message}`);
-  return new Map(data.map((r) => [r.question_id, r.version]));
+  const latest = new Map<string, number>();
+  for (let i = 0; i < questionIds.length; i += ID_BATCH) {
+    const ids = questionIds.slice(i, i + ID_BATCH);
+    const { data, error } = await fetchAllRows((from, to) =>
+      admin
+        .from("question_ngn")
+        .select("question_id, version")
+        .in("question_id", ids)
+        .order("question_id")
+        .order("version")
+        .range(from, to)
+    );
+    if (error) throw new Error(`Failed to load NGN versions: ${error.message}`);
+    // Oldest first, so the last one written is the newest.
+    for (const r of data) latest.set(r.question_id, r.version);
+  }
+  return latest;
 }
 
 async function loadVersionRows(

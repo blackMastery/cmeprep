@@ -27,10 +27,17 @@ import {
   type PlanPrescription,
 } from "@/lib/plan-core";
 import { retryPoolQuestionIds } from "@/lib/plan";
+import { loadDealableCases } from "@/lib/cases";
+import { dealPaper } from "@/lib/nclex-core";
 import { latestNgnVersionNumbers } from "@/lib/ngn";
 import { fetchAllRows } from "@/lib/fetch-all";
 import { shuffle } from "@/lib/scoring";
-import type { OrgAssignment, StudyPlanWeek, TestConfig } from "@/lib/supabase/types";
+import type {
+  OrgAssignment,
+  QuestionType,
+  StudyPlanWeek,
+  TestConfig,
+} from "@/lib/supabase/types";
 
 /**
  * POST /api/tests — create a test: a timed exam, an untimed tutor session,
@@ -387,14 +394,24 @@ export async function POST(request: Request) {
   // paper — publishing one OSCE question must never corrupt MCQ tests.
   // The whole pool is read, however large: any cap would make the questions
   // past it impossible to ever be dealt.
+  // Whole cases are loaded beside it; OSCE sessions never hold one.
+  const casesPromise =
+    mode === "osce"
+      ? Promise.resolve([])
+      : loadDealableCases(admin, { examId, subjectIds, difficulty }).catch(
+          (error) => {
+            console.error("could not load case studies", error);
+            return null;
+          }
+        );
   const { data: candidates, error: qError } = await fetchAllRows((from, to) => {
     let query = admin
       .from("questions")
       .select("id, subject_id, type")
       .eq("is_published", true)
       .is("deleted_at", null)
-      // Case items only make sense together and in order, so they are never
-      // dealt one at a time.
+      // Case items only make sense together and in order: they come in
+      // through loadDealableCases, never one at a time.
       .is("case_id", null)
       .in("subject_id", subjectIds);
 
@@ -408,7 +425,9 @@ export async function POST(request: Request) {
     return query.order("id").range(from, to);
   });
 
-  if (qError) {
+  const cases = await casesPromise;
+
+  if (qError || !cases) {
     await refundTrial(consumesTrial, user.id, user.profile.trials_used);
     return NextResponse.json(
       { error: "Could not load questions" },
@@ -416,7 +435,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (candidates.length === 0) {
+  if (candidates.length === 0 && cases.length === 0) {
     await refundTrial(consumesTrial, user.id, user.profile.trials_used);
     return NextResponse.json(
       {
@@ -432,16 +451,22 @@ export async function POST(request: Request) {
   // from questions whose latest attempt was wrong, the rest is a fresh draw
   // (pickSessionQuestions, plan-core — the mix rules are unit-tested there).
   // Entirely server-side; the response stays { id }.
-  const target = Math.min(numQuestions, candidates.length);
-  const drawn =
-    retryPoolPromise !== null
-      ? pickSessionQuestions(
-          candidates,
-          new Set(await retryPoolPromise),
-          target,
-          shuffle
-        )
-      : shuffle(candidates).slice(0, target);
+  // Cases take their places first (dealPaper), so the mix applies to the rest.
+  const retryPool = retryPoolPromise ? new Set(await retryPoolPromise) : null;
+  const drawn = dealPaper<{ id: string; type: QuestionType }>({
+    target: numQuestions,
+    cases,
+    pickStandalone: (count) =>
+      retryPool
+        ? pickSessionQuestions(
+            candidates,
+            retryPool,
+            Math.min(count, candidates.length),
+            shuffle
+          )
+        : shuffle(candidates).slice(0, count),
+    shuffle,
+  });
 
   // ── Pin the version of each NGN item, so editing it later can't change
   // this paper. One without a version can't be shown or graded; publishing

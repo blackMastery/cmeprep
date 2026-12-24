@@ -145,6 +145,20 @@ not translatable (`isTranslatable`) and NGN is left out of the spreadsheet
 export. The screens share `components/test/ngn/ngn-question.tsx`; pass it
 `review` (the key) only once the server has served it.
 
+### Case studies
+
+A case (`case_studies`, chart panels in `case_exhibits`) is six questions
+sharing a patient chart, in any exam. The rules are in `lib/nclex-core.ts`;
+`lib/cases.ts` loads. `POST /api/tests` deals a case whole and in order
+(`dealPaper`), with places reserved by `caseQuota`; one missing or unpublished
+item makes the whole case undealable. Anything else that picks questions must
+filter `case_id is null`. A panel shows from item `visible_from` on. The take
+payload carries every panel and the browser hides the later ones, so a panel
+must never state an answer; the case TITLE is left out until review because it
+can name the diagnosis. Past papers keep their chart after a case is
+unpublished, so `loadCaseCharts` must not filter on that. `CaseChart` is keyed
+by case, not question, to keep its open and scroll state between items.
+
 ### Exam documents are paid-only
 
 `exam_documents` is deny-all to client roles and its bucket is private, so the
