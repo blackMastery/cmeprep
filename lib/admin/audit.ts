@@ -22,6 +22,13 @@ export type AuditAction =
   | "question.bulk_restore"
   | "question.image.remove"
   | "option.correctness_change"
+  | "case.create"
+  | "case.update"
+  | "case.publish"
+  | "case.unpublish"
+  | "case.delete"
+  // One summary row per file, like question.bulk_import.
+  | "case.import"
   // Question reports resolve per QUESTION — one row per ruling, meta carries
   // the outcome and how many open reports it closed. Soft-deletes emit this
   // too (as not_actionable) so the closure is traceable to the delete.

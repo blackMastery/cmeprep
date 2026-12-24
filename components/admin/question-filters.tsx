@@ -134,7 +134,7 @@ export function QuestionFilters({
         <option value="mcq_multi">Multi answer</option>
         <option value="image_based">Image based</option>
         <option value="osce">OSCE</option>
-        <option value="ngn">NGN</option>
+        <option value="ngn">Interactive</option>
       </select>
 
       <select

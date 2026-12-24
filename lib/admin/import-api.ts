@@ -5,6 +5,19 @@ import type { CreationPlan, ReportLine } from "@/lib/admin/import-core";
  * the client wizard. Pure types — safe to import anywhere.
  */
 
+export const IMPORT_KINDS = ["standard", "ngn"] as const;
+/** "ngn": case studies and interactive questions. */
+export type ImportKind = (typeof IMPORT_KINDS)[number];
+
+export const NGN_ADMIN_ONLY =
+  "Only platform admins can upload case studies and interactive questions.";
+
+/** Absent means standard, for a wizard page opened before kinds existed. */
+export function parseImportKind(raw: unknown): ImportKind | null {
+  if (raw === undefined || raw === null) return "standard";
+  return IMPORT_KINDS.find((k) => k === raw) ?? null;
+}
+
 export type ImportReport = {
   fileErrors: string[];
   lines: ReportLine[];
@@ -17,6 +30,8 @@ export type ImportReport = {
     withImages: number;
   };
   creationPlan: CreationPlan;
+  /** kind "ngn" only: complete cases among the valid rows. */
+  cases?: number;
 };
 
 /**
@@ -26,6 +41,7 @@ export type ImportReport = {
  * the audit trail — the server no longer sees the original file name.
  */
 export type ImportRequest = {
+  kind: ImportKind;
   objectPath: string;
   examId: string;
   autoCreate: boolean;
@@ -46,6 +62,8 @@ export type ImportCommitResponse =
   | {
       ok: true;
       imported: number;
+      /** kind "ngn" only: case studies among them. */
+      cases?: number;
       images: number;
       createdExams: string[];
       createdSpecialties: string[];

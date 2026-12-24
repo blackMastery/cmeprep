@@ -10,6 +10,7 @@ import type {
   QuestionType,
 } from "@/lib/supabase/types";
 import type { ExistingOption } from "@/lib/admin/option-diff";
+import { publishBlocker } from "@/lib/admin/publish-gate";
 import {
   DEFAULT_PAGE_SIZE,
   type QuestionListFilters,
@@ -81,11 +82,27 @@ export type QuestionListRow = {
   correctCount: number;
   /** Non-zero means editing the answer key rewrites history. */
   usageCount: number;
+  caseStudy: CaseLink | null;
 };
+
+/** The case study a question belongs to. */
+export type CaseLink = { id: string; ref: string; position: number };
+
+// Hand-typed embed, like the taxonomy below.
+type EmbeddedCase = {
+  case_position: number | null;
+  case_studies: { id: string; ref: string } | null;
+};
+
+function caseLink(row: EmbeddedCase): CaseLink | null {
+  return row.case_studies && row.case_position !== null
+    ? { ...row.case_studies, position: row.case_position }
+    : null;
+}
 
 // Hand-typed because `Relationships: []` in the Database type stops PostgREST
 // embeds from inferring — same workaround as lib/tests.ts.
-type EmbeddedRow = {
+type EmbeddedRow = EmbeddedCase & {
   id: string;
   stem: string;
   type: QuestionType;
@@ -124,6 +141,7 @@ export async function listQuestions(filters: QuestionListFilters): Promise<{
       .from("questions")
       .select(
         "id, stem, type, difficulty, is_published, deleted_at, updated_at, subject_id, " +
+          "case_position, case_studies(id, ref), " +
           QUESTION_TAXONOMY_EMBED,
         { count: "exact" }
       )
@@ -180,6 +198,7 @@ export async function listQuestions(filters: QuestionListFilters): Promise<{
       optionCount: optionCount.get(r.id) ?? 0,
       correctCount: correctCount.get(r.id) ?? 0,
       usageCount: usageCount.get(r.id) ?? 0,
+      caseStudy: caseLink(r),
     })),
     total,
     page,
@@ -198,6 +217,8 @@ export type QuestionForEdit = {
   /** Latest NGN version with its key; null for every other type. */
   ngn: NgnVersionRow | null;
   usageCount: number;
+  /** Set on case items. Its publish state is the case's, not its own. */
+  caseStudy: (CaseLink & { title: string; examId: string; deleted: boolean }) | null;
 };
 
 export async function getQuestionForEdit(
@@ -213,7 +234,7 @@ export async function getQuestionForEdit(
 
   if (!question) return null;
 
-  const [{ data: options }, { count }, { data: modelAnswerRow }] =
+  const [{ data: options }, { count }, { data: modelAnswerRow }, { data: parent }] =
     await Promise.all([
       admin
         .from("question_options")
@@ -229,6 +250,13 @@ export async function getQuestionForEdit(
         .select("model_answer")
         .eq("question_id", id)
         .maybeSingle(),
+      question.case_id
+        ? admin
+            .from("case_studies")
+            .select("id, ref, title, exam_id, deleted_at")
+            .eq("id", question.case_id)
+            .single()
+        : Promise.resolve({ data: null }),
     ]);
 
   const ngn =
@@ -251,7 +279,74 @@ export async function getQuestionForEdit(
     modelAnswer: modelAnswerRow?.model_answer ?? null,
     ngn,
     usageCount: count ?? 0,
+    caseStudy:
+      parent && question.case_position !== null
+        ? {
+            id: parent.id,
+            ref: parent.ref,
+            title: parent.title,
+            examId: parent.exam_id,
+            position: question.case_position,
+            deleted: parent.deleted_at !== null,
+          }
+        : null,
   };
+}
+
+/**
+ * Whether each of these questions could go live: null, or the reason not.
+ * Deleted questions are left out. A few reads for the whole batch, for bulk
+ * publishing and for a case's six items. Throws on a failed read, which must
+ * never look like "nothing wrong".
+ */
+export async function loadPublishBlockers(
+  ids: readonly string[]
+): Promise<Map<string, { stem: string; caseId: string | null; blocker: string | null }>> {
+  const admin = createAdminClient();
+  const [questions, options, modelAnswers] = await Promise.all([
+    admin
+      .from("questions")
+      .select("id, stem, type, image_path, case_id")
+      .in("id", [...ids])
+      .is("deleted_at", null),
+    admin
+      .from("question_options")
+      .select("question_id, is_correct")
+      .is("deleted_at", null)
+      .in("question_id", [...ids]),
+    admin
+      .from("question_model_answers")
+      .select("question_id")
+      .in("question_id", [...ids]),
+  ]);
+  const error = questions.error ?? options.error ?? modelAnswers.error;
+  if (error) throw new Error(`Could not check the questions: ${error.message}`);
+
+  const hasModelAnswer = new Set(modelAnswers.data!.map((m) => m.question_id));
+  const ngn = await loadLatestNgnVersions(
+    admin,
+    questions.data!.filter((q) => q.type === "ngn").map((q) => q.id)
+  );
+  return new Map(
+    questions.data!.map((q) => {
+      const own = options.data!.filter((o) => o.question_id === q.id);
+      return [
+        q.id,
+        {
+          stem: q.stem,
+          caseId: q.case_id,
+          blocker: publishBlocker({
+            type: q.type,
+            image_path: q.image_path,
+            optionCount: own.length,
+            correctCount: own.filter((o) => o.is_correct).length,
+            hasModelAnswer: hasModelAnswer.has(q.id),
+            ngn: ngn.get(q.id) ?? null,
+          }),
+        },
+      ];
+    })
+  );
 }
 
 export async function contentCounts() {

@@ -17,6 +17,7 @@ import { createImportUploadUrl } from "@/app/admin/questions/actions";
 import type {
   ImportCommitRequest,
   ImportCommitResponse,
+  ImportKind,
   ImportPreviewResponse,
   ImportReport,
   ImportRequest,
@@ -46,16 +47,35 @@ type Phase =
   | { name: "committing"; fileSha256: string; report: ImportReport }
   | { name: "done"; result: Extract<ImportCommitResponse, { ok: true }> };
 
+const KINDS: { kind: ImportKind; title: string; description: string }[] = [
+  {
+    kind: "standard",
+    title: "Standard questions",
+    description: "Single answer, select all that apply, and OSCE questions.",
+  },
+  {
+    kind: "ngn",
+    title: "Case studies and interactive questions",
+    description:
+      "Six-question case studies, highlight, matrix, drop-down, drag and drop, and bow-tie questions.",
+  },
+];
+
 export function ImportWizard({
   examId,
   examName,
   questionsHref = "/admin/questions?published=false",
+  allowNgn = false,
 }: {
   examId: string;
   examName: string;
   /** Where "Review drafts" lands — the org surface passes its own list. */
   questionsHref?: string;
+  /** Platform admins only; the routes refuse everyone else. */
+  allowNgn?: boolean;
 }) {
+  // Null = not chosen yet. Without the choice there is only one kind.
+  const [kind, setKind] = useState<ImportKind | null>(allowNgn ? null : "standard");
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   // Storage path of the uploaded workbook. Both endpoints read the file from
@@ -86,6 +106,14 @@ export function ImportWizard({
       return;
     }
     setFile(next);
+  }
+
+  /** The file and its report belong to the type they were checked as. */
+  function chooseKind(next: ImportKind) {
+    if (next === kind) return;
+    setKind(next);
+    chooseFile(null);
+    if (inputRef.current) inputRef.current.value = "";
   }
 
   /**
@@ -120,7 +148,7 @@ export function ImportWizard({
   }
 
   async function preview() {
-    if (!file) return;
+    if (!file || !kind) return;
     setError(null);
     try {
       const path = await ensureUploaded(file);
@@ -128,6 +156,7 @@ export function ImportWizard({
 
       setPhase({ name: "previewing" });
       const payload: ImportRequest = {
+        kind,
         objectPath: path,
         examId,
         autoCreate,
@@ -156,12 +185,13 @@ export function ImportWizard({
   }
 
   async function commit() {
-    if (!file || !objectPath || phase.name !== "previewed") return;
+    if (!file || !kind || !objectPath || phase.name !== "previewed") return;
     setError(null);
     const { fileSha256, report } = phase;
     setPhase({ name: "committing", fileSha256, report });
     try {
       const payload: ImportCommitRequest = {
+        kind,
         objectPath,
         examId,
         autoCreate,
@@ -197,7 +227,7 @@ export function ImportWizard({
       <SuccessPanel
         result={phase.result}
         examName={examName}
-        questionsHref={questionsHref}
+        questionsHref={phase.result.cases ? "/admin/questions/cases" : questionsHref}
       />
     );
   }
@@ -219,26 +249,89 @@ export function ImportWizard({
         . Every row files under this exam — the template has no Exam column.
       </div>
 
+      {allowNgn && (
+        <Card className="[--card-spacing:--spacing(5)]">
+          <CardContent>
+            <fieldset disabled={busy}>
+              <legend className="font-display text-lg">
+                What are you uploading?
+              </legend>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {KINDS.map((k) => (
+                  <label
+                    key={k.kind}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition-colors",
+                      "has-focus-visible:ring-3 has-focus-visible:ring-ring/40",
+                      kind === k.kind
+                        ? "border-primary bg-accent"
+                        : "border-border hover:border-primary/50"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="kind"
+                      checked={kind === k.kind}
+                      onChange={() => chooseKind(k.kind)}
+                      className="mt-1 size-4 accent-[var(--primary)]"
+                    />
+                    <span>
+                      <span className="block font-medium">{k.title}</span>
+                      <span className="block text-sm text-muted-foreground">
+                        {k.description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Step 1: template */}
       <Card className="[--card-spacing:--spacing(5)]">
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div className="max-w-xl">
             <h2 className="font-display text-lg">1 · Fill in the template</h2>
-            <p className="text-sm text-muted-foreground">
-              One row per question for {examName}. The two example rows show
-              the format and are ignored on import. For a question with a
-              figure, put a picture in the <strong>Image</strong> column — both
-              &ldquo;Place over Cells&rdquo; and &ldquo;Place in Cell&rdquo;
-              work — or paste an https:// link to one.
-            </p>
+            {kind === null ? (
+              <p className="text-sm text-muted-foreground">
+                Choose what you are uploading to get the right template.
+              </p>
+            ) : kind === "ngn" ? (
+              <p className="text-sm text-muted-foreground">
+                One row per question for {examName}. A case study is six rows
+                with the same Case ID. The Guide sheet shows how to write each
+                type of question. Correct answers must match the choices word
+                for word.
+              </p>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                One row per question for {examName}. The example rows show the
+                format and are ignored on import. For a question with a figure,
+                put a picture in the <strong>Image</strong> column — both
+                &ldquo;Place over Cells&rdquo; and &ldquo;Place in Cell&rdquo;
+                work — or paste an https:// link to one.
+              </p>
+            )}
           </div>
-          <Button variant="outline" asChild>
-            {/* Plain anchor: a file download, not a client navigation. */}
-            <a href="/api/admin/questions-import/template" download>
+          {kind === null ? (
+            <Button variant="outline" disabled>
               <Download data-icon="inline-start" />
               Download template
-            </a>
-          </Button>
+            </Button>
+          ) : (
+            <Button variant="outline" asChild>
+              {/* Plain anchor: a file download, not a client navigation. */}
+              <a
+                href={`/api/admin/questions-import/template?kind=${kind}`}
+                download
+              >
+                <Download data-icon="inline-start" />
+                Download template
+              </a>
+            </Button>
+          )}
         </CardContent>
       </Card>
 
@@ -249,23 +342,25 @@ export function ImportWizard({
 
           <div
             role="button"
-            tabIndex={0}
+            tabIndex={kind ? 0 : -1}
+            aria-disabled={!kind}
             onClick={() => inputRef.current?.click()}
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
             }}
             onDragOver={(e) => {
               e.preventDefault();
-              setDragging(true);
+              if (kind) setDragging(true);
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              chooseFile(e.dataTransfer.files?.[0] ?? null);
+              if (kind) chooseFile(e.dataTransfer.files?.[0] ?? null);
             }}
             className={cn(
               "flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed px-4 py-8 text-center transition-colors",
+              !kind && "pointer-events-none opacity-50",
               dragging
                 ? "border-primary bg-accent"
                 : "border-border hover:border-primary/50 hover:bg-accent/50"
@@ -294,6 +389,7 @@ export function ImportWizard({
           <input
             ref={inputRef}
             type="file"
+            disabled={!kind}
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="sr-only"
             onChange={(e) => chooseFile(e.target.files?.[0] ?? null)}
@@ -325,7 +421,7 @@ export function ImportWizard({
             </p>
           )}
 
-          <Button onClick={preview} disabled={!file || busy} size="lg">
+          <Button onClick={preview} disabled={!file || !kind || busy} size="lg">
             {phase.name === "uploading" ? (
               <>
                 <Loader2 className="animate-spin" data-icon="inline-start" />
@@ -392,6 +488,9 @@ function ReportPanel({
   onCommit: () => void;
 }) {
   const { counts } = report;
+  // A case-study file goes in whole or not at all.
+  const wholeFile = report.cases !== undefined;
+  const blocked = wholeFile && counts.errorRows > 0;
 
   return (
     <Card className="[--card-spacing:--spacing(5)]">
@@ -460,7 +559,9 @@ function ReportPanel({
                           {meta.label}
                         </span>
                       </TableCell>
-                      <TableCell className="text-sm">{line.message}</TableCell>
+                      <TableCell className="min-w-64 text-sm whitespace-normal">
+                        {line.message}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
@@ -474,7 +575,7 @@ function ReportPanel({
               </p>
             )}
           </div>
-        ) : (
+        ) : report.fileErrors.length > 0 ? null : (
           <p className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2.5 text-sm text-success">
             <CheckCircle2 className="size-4" aria-hidden="true" />
             Every row passed validation.
@@ -485,7 +586,7 @@ function ReportPanel({
           <Button
             size="lg"
             onClick={onCommit}
-            disabled={counts.valid === 0 || committing}
+            disabled={counts.valid === 0 || blocked || committing}
           >
             {committing ? (
               <>
@@ -497,7 +598,11 @@ function ReportPanel({
             )}
           </Button>
           <p className="text-xs text-muted-foreground">
-            Everything imports unpublished. Rows with errors are skipped.
+            {blocked
+              ? "Fix every error and upload the file again. Nothing is imported until then."
+              : wholeFile
+                ? `Everything imports unpublished${report.cases ? `, including ${report.cases} case ${report.cases === 1 ? "study" : "studies"}` : ""}.`
+                : "Everything imports unpublished. Rows with errors are skipped."}
           </p>
         </div>
       </CardContent>
@@ -525,6 +630,8 @@ function SuccessPanel({
           <h2 className="font-display text-2xl font-semibold">
             Imported {result.imported} draft
             {result.imported === 1 ? "" : "s"}
+            {!!result.cases &&
+              `, including ${result.cases} case ${result.cases === 1 ? "study" : "studies"}`}
             {result.images > 0 && ` with ${result.images} image${result.images === 1 ? "" : "s"}`}
           </h2>
           {(result.createdSpecialties.length > 0 ||
@@ -549,7 +656,9 @@ function SuccessPanel({
 
         <div className="flex flex-col justify-center gap-2 sm:flex-row">
           <Button size="lg" asChild>
-            <Link href={questionsHref}>Review drafts</Link>
+            <Link href={questionsHref}>
+              {result.cases ? "Review case studies" : "Review drafts"}
+            </Link>
           </Button>
  
         </div>

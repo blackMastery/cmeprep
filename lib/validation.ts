@@ -245,8 +245,8 @@ export const questionSchema = z
         });
       }
     } else if (v.type === "ngn") {
-      // The item and its key live in question_ngn versions, which the
-      // publish gate checks; this form only carries the shared fields.
+      // The item and its key are checked by checkAuthoredItem; this schema
+      // only covers the fields every type shares.
       if (v.options.length > 0 || v.modelAnswer.length > 0) {
         ctx.addIssue({
           code: "custom",
@@ -368,6 +368,40 @@ export const subjectSchema = z.object({
  * (`option-0-label`): add/remove/reorder already requires JS, so there is no
  * progressive-enhancement left to protect, and JSON round-trips exactly.
  */
+// ── Case studies ────────────────────────────────────────────
+
+const caseTitle = z.string().trim().min(3, "Give the case study a title").max(200);
+
+export const createCaseSchema = z.object({
+  examId: uuid(),
+  ref: z
+    .string()
+    .trim()
+    .min(1, "Give the case study an ID, like CS-01")
+    .max(40, "Keep the ID under 40 characters"),
+  title: caseTitle,
+});
+
+export const saveCaseSchema = z.object({
+  caseId: uuid(),
+  /** What the editor loaded: a save over someone else's change is refused. */
+  expectedUpdatedAt: z.string().min(1),
+  title: caseTitle,
+  panels: z
+    .array(
+      z.object({
+        /** Absent on a new panel. */
+        id: uuid().optional(),
+        visibleFrom: z.number().int().min(1).max(6),
+        title: z.string().trim().min(1, "Every chart panel needs a title").max(200),
+        bodyMd: z.string().trim().min(1, "Every chart panel needs some text").max(20_000),
+      })
+    )
+    .max(20, "Twenty chart panels is the maximum"),
+  /** The case's questions, in their new order. */
+  order: z.array(uuid()).max(6),
+});
+
 export function parseQuestionForm(fd: FormData): unknown {
   let options: unknown = [];
   const raw = fd.get("options");

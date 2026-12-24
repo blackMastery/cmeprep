@@ -1,15 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getCaseForEdit } from "@/lib/admin/cases";
+import { one } from "@/lib/admin/question-filters-core";
 import { listSubjectOptions } from "@/lib/admin/taxonomy";
+import { uuid } from "@/lib/validation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { QuestionEditor } from "@/components/admin/question-editor";
 
 export const metadata: Metadata = { title: "New question" };
 
-export default async function NewQuestionPage() {
-  const subjects = await listSubjectOptions();
+export default async function NewQuestionPage(
+  props: PageProps<"/admin/questions/new">
+) {
+  // ?case=… adds the question to that case study, in its exam.
+  const caseId = uuid().safeParse(one((await props.searchParams).case));
+  const [allSubjects, parent] = await Promise.all([
+    listSubjectOptions(),
+    caseId.success ? getCaseForEdit(caseId.data) : null,
+  ]);
+  const position = [1, 2, 3, 4, 5, 6].find(
+    (n) => !parent?.items.some((i) => i.position === n)
+  );
+  // Falling back to an ordinary question would file it in the wrong place.
+  if (caseId.success && (!parent || !position)) notFound();
+  const subjects = parent
+    ? allSubjects.filter((s) => s.examId === parent.study.exam_id)
+    : allSubjects;
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12">
@@ -38,7 +57,20 @@ export default async function NewQuestionPage() {
           </CardContent>
         </Card>
       ) : (
-        <QuestionEditor subjects={subjects} />
+        <QuestionEditor
+          subjects={subjects}
+          allowInteractive
+          basePath={
+            parent
+              ? `/admin/questions/cases/${parent.study.id}`
+              : "/admin/questions"
+          }
+          caseStudy={
+            parent && position
+              ? { id: parent.study.id, ref: parent.study.ref, position }
+              : null
+          }
+        />
       )}
     </div>
   );

@@ -19,9 +19,15 @@ import {
   OptionOwnershipError,
   optionsChanged,
 } from "@/lib/admin/option-diff";
-import { getQuestionForEdit } from "@/lib/admin/questions";
-import { loadLatestNgnVersions } from "@/lib/ngn";
-import { publishBlocker } from "@/lib/admin/publish-gate";
+import { getQuestionForEdit, loadPublishBlockers } from "@/lib/admin/questions";
+import { insertNgnVersion, nextNgnVersion, storedItem } from "@/lib/admin/ngn-write";
+import {
+  authoredKeyChanged,
+  checkAuthoredItem,
+  describeKey,
+  sameItem,
+  type AuthoredItem,
+} from "@/lib/ngn-authoring-core";
 import { resolveOpenReports } from "@/lib/admin/question-reports";
 import {
   bulkQuestionIdsSchema,
@@ -68,6 +74,9 @@ export type BulkState = {
  * caller's scope before anything is written.
  */
 
+const CASE_PUBLISHING = "Publish or unpublish it from its case study's page.";
+const CASE_PLACE_TAKEN = "Another question has taken its place in the case study.";
+
 function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
   // Built by hand rather than with flattenError, which collapses nested array
   // paths and would lose `options.2.label`.
@@ -77,6 +86,66 @@ function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
     if (!out[key]) out[key] = issue.message;
   }
   return out;
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+async function subjectInExam(
+  admin: ReturnType<typeof createAdminClient>,
+  subjectId: string,
+  examId: string
+): Promise<boolean> {
+  const { data } = await admin
+    .from("subjects")
+    .select("id, specialties!inner(exam_id)")
+    .eq("id", subjectId)
+    .eq("specialties.exam_id", examId)
+    .maybeSingle();
+  return data !== null;
+}
+
+/** Where a new question goes: its case and the first free place, or neither. */
+async function caseSlot(
+  admin: ReturnType<typeof createAdminClient>,
+  rawCaseId: FormDataEntryValue | null,
+  input: { subjectId: string; type: string },
+  scope: ContentScope
+): Promise<
+  { case_id: string; case_position: number } | { case_id: null } | { error: string }
+> {
+  if (!rawCaseId) return { case_id: null };
+  const caseId = uuid().safeParse(rawCaseId);
+  if (!caseId.success || scope.kind === "org") return { error: "Unknown case study." };
+  const { data: parent } = await admin
+    .from("case_studies")
+    .select("id, exam_id")
+    .eq("id", caseId.data)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (!parent) return { error: "Unknown case study." };
+  if (input.type === "osce") {
+    return { error: "A case study question can't be an OSCE question." };
+  }
+  if (!(await subjectInExam(admin, input.subjectId, parent.exam_id))) {
+    return { error: "Choose a subject in the case study's exam." };
+  }
+  const { data: items, error } = await admin
+    .from("questions")
+    .select("case_position")
+    .eq("case_id", parent.id)
+    .is("deleted_at", null);
+  if (error) return { error: "Could not read the case study." };
+  const taken = new Set(items.map((i) => i.case_position));
+  const free = [1, 2, 3, 4, 5, 6].find((n) => !taken.has(n));
+  return free
+    ? { case_id: parent.id, case_position: free }
+    : { error: "This case study already has six questions." };
 }
 
 export async function saveQuestion(
@@ -97,6 +166,18 @@ export async function saveQuestion(
   }
   const input = parsed.data;
   const admin = createAdminClient();
+
+  // An interactive item: its choices, key and scoring travel as one field.
+  let item: AuthoredItem | null = null;
+  const rawItem = String(formData.get("ngn") ?? "");
+  if (input.type === "ngn" && rawItem !== "") {
+    if (scope.kind === "org") {
+      return { error: "Only platform admins can edit case studies and interactive questions." };
+    }
+    const checked = checkAuthoredItem(parseJson(rawItem));
+    if (!checked.ok) return { error: checked.error, fieldErrors: { ngn: checked.error } };
+    item = checked.item;
+  }
   const now = new Date().toISOString();
 
   // Scope pin: an org-admin can only file questions under their own bank —
@@ -107,10 +188,13 @@ export async function saveQuestion(
 
   // ── Create ────────────────────────────────────────────────
   if (!isEdit) {
-    // This form can't write an NGN item's content or key.
-    if (input.type === "ngn") {
-      return { error: "NGN questions can't be created in this form." };
+    if (input.type === "ngn" && !item) {
+      return { error: "Fill in the question's answer choices." };
     }
+    const place = await caseSlot(admin, formData.get("caseId"), input, scope);
+    if ("error" in place) return place;
+    // A case goes live as a whole, from its own page.
+    const publish = input.isPublished && place.case_id === null;
     // Always insert unpublished, then flip at the end — see the publish fence
     // below. A create that dies mid-way leaves a draft, not a broken live
     // question.
@@ -127,11 +211,22 @@ export async function saveQuestion(
         created_by: user.id,
         updated_at: now,
         content_updated_at: now,
+        ...place,
       })
       .select("id")
       .single();
 
     if (error || !created) return { error: "Could not create the question." };
+
+    if (item) {
+      const failed = await insertNgnVersion(admin, created.id, 1, item);
+      if (failed) {
+        // Nothing to come back to: an item without content can't be edited
+        // into shape, and the form still holds everything typed.
+        await admin.from("questions").delete().eq("id", created.id);
+        return { error: "Could not create the question. Try again." };
+      }
+    }
 
     const { rows } = diffOptions(created.id, [], input.options);
     if (rows.length > 0) {
@@ -162,7 +257,7 @@ export async function saveQuestion(
       }
     }
 
-    if (input.isPublished) {
+    if (publish) {
       await admin
         .from("questions")
         .update({ is_published: true, updated_at: now })
@@ -176,7 +271,8 @@ export async function saveQuestion(
       {
         subjectId: input.subjectId,
         type: input.type,
-        published: input.isPublished,
+        published: publish,
+        ...(place.case_id ? { caseId: place.case_id } : {}),
       },
       scopeOrgId(scope)
     );
@@ -203,24 +299,29 @@ export async function saveQuestion(
     // converted question would break every one it was dealt in.
     return { error: "An NGN question can't be changed to or from another type." };
   }
-  if (input.type === "ngn") {
-    if (scope.kind === "org") {
-      return { error: "Only platform admins can edit NGN questions." };
-    }
-    // The form can publish too, and for NGN it doesn't hold the answer key
-    // that questionSchema checks for the other types.
-    const blocker = input.isPublished
-      ? publishBlocker({
-          type: "ngn",
-          image_path: input.imagePath,
-          optionCount: 0,
-          correctCount: 0,
-          hasModelAnswer: false,
-          ngn: current.ngn,
-        })
-      : null;
-    if (blocker) return { error: blocker };
+  const caseStudy = current.caseStudy;
+  if (scope.kind === "org" && (input.type === "ngn" || caseStudy)) {
+    return { error: "Only platform admins can edit case studies and interactive questions." };
   }
+  if (caseStudy && input.type === "osce") {
+    return { error: "A case study question can't be an OSCE question." };
+  }
+  if (caseStudy && !(await subjectInExam(admin, input.subjectId, caseStudy.examId))) {
+    return { error: "Choose a subject in the case study's exam." };
+  }
+
+  // A case's items are published with it, so this form leaves that alone.
+  const publish = caseStudy ? current.question.is_published : input.isPublished;
+
+  const before = current.ngn ? storedItem(current.ngn) : null;
+  if (input.type === "ngn" && !item && publish) {
+    // Sent without its item (it could not be read): nothing to publish.
+    return { error: "This question's answer choices are missing. Fill them in first." };
+  }
+  // An unreadable stored version counts as changed: saving replaces it.
+  const newVersion = item && !(before && sameItem(before, item)) ? item : null;
+  const itemKeyChanged =
+    newVersion !== null && (!before || authoredKeyChanged(before, newVersion));
 
   let diff;
   try {
@@ -232,15 +333,19 @@ export async function saveQuestion(
     throw error;
   }
 
-  const keyChanged = correctnessChanged(current.options, diff.rows);
+  const keyChanged =
+    itemKeyChanged || correctnessChanged(current.options, diff.rows);
   if (keyChanged && current.usageCount > 0) {
     const confirmed = formData.get("confirmKeyChange") === "true";
     if (!confirmed) {
       return {
         error:
           `This question has already been used in ${current.usageCount} test(s). ` +
-          "Changing which option is correct will make past reviews disagree with the " +
-          "scores students were given. Tick the confirmation to proceed.",
+          (itemKeyChanged
+            ? "Those tests keep the old answers; new tests get the new ones. "
+            : "Changing which option is correct will make past reviews disagree with the " +
+              "scores students were given. ") +
+          "Tick the confirmation to proceed.",
         fieldErrors: { confirmKeyChange: "Confirmation required" },
       };
     }
@@ -256,6 +361,19 @@ export async function saveQuestion(
       .from("questions")
       .update({ is_published: false })
       .eq("id", id.data);
+  }
+
+  if (newVersion) {
+    // A new version, never an update: papers keep the one they were dealt.
+    const failed = await insertNgnVersion(
+      admin,
+      id.data,
+      await nextNgnVersion(admin, id.data),
+      newVersion
+    );
+    if (failed) {
+      return { error: "Could not save the answer choices. The question is now a draft." };
+    }
   }
 
   if (diff.rows.length > 0) {
@@ -318,6 +436,7 @@ export async function saveQuestion(
     q.image_path !== input.imagePath ||
     q.type !== input.type ||
     modelAnswerChanged ||
+    newVersion !== null ||
     optionsChanged(current.options, diff);
 
   const { error: updateError } = await admin
@@ -329,7 +448,7 @@ export async function saveQuestion(
       stem: input.stem,
       explanation: input.explanation,
       image_path: input.imagePath,
-      is_published: input.isPublished,
+      is_published: publish,
       updated_at: now,
       ...(contentChanged ? { content_updated_at: now } : {}),
     })
@@ -344,7 +463,8 @@ export async function saveQuestion(
     {
       retired: diff.retireIds.length,
       optionCount: diff.rows.length,
-      published: input.isPublished,
+      published: publish,
+      ...(newVersion ? { newVersion: true } : {}),
       // OSCE's analogue of a correctness change — surfaced in the log even
       // though it needs no confirmation tick (there is no scored key to
       // contradict; past verdicts stand either way).
@@ -359,12 +479,16 @@ export async function saveQuestion(
       "option.correctness_change",
       id.data,
       {
-        before: current.options
-          .filter((o) => !o.deleted_at && o.is_correct)
-          .map((o) => ({ id: o.id, label: o.label })),
-        after: diff.rows
-          .filter((r) => r.is_correct)
-          .map((r) => ({ id: r.id, label: r.label })),
+        before: item
+          ? before && describeKey(before)
+          : current.options
+              .filter((o) => !o.deleted_at && o.is_correct)
+              .map((o) => ({ id: o.id, label: o.label })),
+        after: item
+          ? describeKey(item)
+          : diff.rows
+              .filter((r) => r.is_correct)
+              .map((r) => ({ id: r.id, label: r.label })),
         usedInTests: current.usageCount,
       },
       scopeOrgId(scope)
@@ -422,23 +546,12 @@ export async function togglePublish(
     return { error: "Unknown question." };
   }
 
-  if (publish) {
-    // Refuse to publish something that would fail validation — otherwise a
-    // malformed question reaches students.
-    const current = await getQuestionForEdit(id.data);
-    if (!current) return { error: "Unknown question." };
-
-    const live = current.visibleOptions;
-    const blocker = publishBlocker({
-      type: current.question.type,
-      image_path: current.question.image_path,
-      optionCount: live.length,
-      correctCount: live.filter((o) => o.is_correct).length,
-      hasModelAnswer: current.modelAnswer !== null,
-      ngn: current.ngn,
-    });
-    if (blocker) return { error: blocker };
-  }
+  const current = (await loadPublishBlockers([id.data])).get(id.data);
+  if (!current) return { error: "Unknown question." };
+  if (current.caseId) return { error: CASE_PUBLISHING };
+  // Refuse to publish something that would fail validation — otherwise a
+  // malformed question reaches students.
+  if (publish && current.blocker) return { error: current.blocker };
 
   const { error } = await admin
     .from("questions")
@@ -474,6 +587,9 @@ export async function setQuestionDeleted(
   if (!(await questionInScope(admin, id.data, scope))) {
     return { error: "Unknown question." };
   }
+  const refused = (await caseItemRefusals(admin, [id.data], restore)).get(id.data);
+  if (refused) return { error: refused };
+
   const { error } = await admin
     .from("questions")
     .update({
@@ -484,6 +600,7 @@ export async function setQuestionDeleted(
     })
     .eq("id", id.data);
 
+  if (error?.code === "23505") return { error: CASE_PLACE_TAKEN };
   if (error) return { error: "Could not update the question." };
 
   await audit(
@@ -505,6 +622,33 @@ export async function setQuestionDeleted(
   return {
     success: (restore ? "Restored as a draft." : "Question deleted.") + reportsNote,
   };
+}
+
+/**
+ * Case items that must not be deleted or restored on their own. Taking one
+ * out of a live case would silently stop the whole case being dealt, and one
+ * restored into a deleted case would belong to nothing.
+ */
+async function caseItemRefusals(
+  admin: ReturnType<typeof createAdminClient>,
+  ids: string[],
+  restore: boolean
+): Promise<Map<string, string>> {
+  const { data, error } = await admin
+    .from("questions")
+    .select("id, case_studies!inner(is_published, deleted_at)")
+    .in("id", ids);
+  if (error) throw new Error(`Could not check case studies: ${error.message}`);
+  const items = data as unknown as {
+    id: string;
+    case_studies: { is_published: boolean; deleted_at: string | null };
+  }[];
+  const refusals = new Map<string, string>();
+  for (const { id, case_studies: parent } of items) {
+    if (restore && parent.deleted_at) refusals.set(id, "Its case study was deleted.");
+    else if (parent.is_published) refusals.set(id, "Unpublish its case study first.");
+  }
+  return refusals;
 }
 
 /* ── Bulk actions ───────────────────────────────────────────
@@ -544,11 +688,17 @@ export async function bulkSetPublished(
       // A deleted question is already out of circulation; leave its row alone
       // so the reported count means what it says.
       .is("deleted_at", null)
+      // Case items follow their case.
+      .is("case_id", null)
       .select("id");
 
     if (error) return { error: "Could not change the publish state." };
     const affected = data?.length ?? 0;
-    if (affected === 0) return { error: "Nothing to unpublish." };
+    if (affected === 0) {
+      return {
+        error: "Nothing to unpublish. Case study questions are unpublished from their case study's page.",
+      };
+    }
 
     await audit(
       user.id,
@@ -561,58 +711,14 @@ export async function bulkSetPublished(
     return { success: `${affected} moved to drafts.` };
   }
 
-  // Two reads for the whole batch instead of getQuestionForEdit per id, which
-  // would be two round-trips each. Deleted questions are excluded here rather
-  // than reported — a deleted row is not a fixable publish failure.
-  const [{ data: questions }, { data: options }, { data: modelAnswers }] =
-    await Promise.all([
-      admin
-        .from("questions")
-        .select("id, stem, type, image_path")
-        .in("id", ids)
-        .is("deleted_at", null),
-      admin
-        .from("question_options")
-        .select("question_id, is_correct")
-        .is("deleted_at", null)
-        .in("question_id", ids),
-      admin
-        .from("question_model_answers")
-        .select("question_id")
-        .in("question_id", ids),
-    ]);
-  const hasModelAnswer = new Set(
-    (modelAnswers ?? []).map((m) => m.question_id)
-  );
-
-  const optionCount = new Map<string, number>();
-  const correctCount = new Map<string, number>();
-  for (const o of options ?? []) {
-    optionCount.set(o.question_id, (optionCount.get(o.question_id) ?? 0) + 1);
-    if (o.is_correct) {
-      correctCount.set(o.question_id, (correctCount.get(o.question_id) ?? 0) + 1);
-    }
-  }
-
-  const ngnVersions = await loadLatestNgnVersions(
-    admin,
-    (questions ?? []).filter((q) => q.type === "ngn").map((q) => q.id)
-  );
-
+  // Deleted questions are left out rather than reported — a deleted row is not
+  // a fixable publish failure.
   const publishable: string[] = [];
   const skipped: { id: string; stem: string; reason: string }[] = [];
-
-  for (const q of questions ?? []) {
-    const reason = publishBlocker({
-      type: q.type,
-      image_path: q.image_path,
-      optionCount: optionCount.get(q.id) ?? 0,
-      correctCount: correctCount.get(q.id) ?? 0,
-      hasModelAnswer: hasModelAnswer.has(q.id),
-      ngn: ngnVersions.get(q.id) ?? null,
-    });
-    if (reason) skipped.push({ id: q.id, stem: q.stem, reason });
-    else publishable.push(q.id);
+  for (const [questionId, q] of await loadPublishBlockers(ids)) {
+    const reason = q.caseId ? CASE_PUBLISHING : q.blocker;
+    if (reason) skipped.push({ id: questionId, stem: q.stem, reason });
+    else publishable.push(questionId);
   }
 
   if (publishable.length === 0) {
@@ -664,8 +770,13 @@ export async function bulkSetDeleted(
   const now = new Date().toISOString();
 
   const admin = createAdminClient();
-  const ids = await questionsInScope(admin, parsed.data, scope);
-  if (ids.length === 0) return { error: "Nothing selected." };
+  const inScope = await questionsInScope(admin, parsed.data, scope);
+  if (inScope.length === 0) return { error: "Nothing selected." };
+  const refusals = await caseItemRefusals(admin, inScope, restore);
+  const ids = inScope.filter((id) => !refusals.has(id));
+  if (ids.length === 0) return { error: [...refusals.values()][0] };
+  const keptNote =
+    refusals.size > 0 ? ` ${refusals.size} left alone: ${[...refusals.values()][0]}` : "";
 
   const update = admin
     .from("questions")
@@ -685,6 +796,7 @@ export async function bulkSetDeleted(
     ? await update.not("deleted_at", "is", null).select("id")
     : await update.is("deleted_at", null).select("id");
 
+  if (error?.code === "23505") return { error: CASE_PLACE_TAKEN };
   if (error) return { error: "Could not update the questions." };
 
   const affected = data?.length ?? 0;
@@ -708,7 +820,9 @@ export async function bulkSetDeleted(
     success:
       (restore
         ? `${affected} restored as draft${affected === 1 ? "" : "s"}.`
-        : `${affected} question${affected === 1 ? "" : "s"} deleted.`) + reportsNote,
+        : `${affected} question${affected === 1 ? "" : "s"} deleted.`) +
+      reportsNote +
+      keptNote,
   };
 }
 
@@ -809,6 +923,8 @@ function revalidateQuestions() {
   // The dynamic-route form invalidates every question's detail page at once —
   // a bulk action can touch twenty of them.
   revalidatePath("/admin/questions/[id]", "page");
+  revalidatePath("/admin/questions/cases");
+  revalidatePath("/admin/questions/cases/[id]", "page");
   // Subject counts are derived from questions, so they go stale too.
   revalidatePath("/admin/subjects");
   // The org storefront renders the same rows; refresh both unconditionally.

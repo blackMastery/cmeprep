@@ -4,13 +4,19 @@ import {
   requireContentAuthorJson,
 } from "@/lib/admin/content-scope";
 import { analyzeUpload, dbDuplicateWarnings } from "@/lib/admin/import";
-import type { ImportPreviewResponse, ImportReport } from "@/lib/admin/import-api";
+import {
+  NGN_ADMIN_ONLY,
+  parseImportKind,
+  type ImportPreviewResponse,
+  type ImportReport,
+} from "@/lib/admin/import-api";
+import { previewNgnImport } from "@/lib/admin/ngn-import";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { uuid } from "@/lib/validation";
 
 /**
  * POST /api/admin/questions-import/preview
- * JSON: { objectPath, examId, autoCreate, fileName }
+ * JSON: { kind, objectPath, examId, autoCreate, fileName }
  *
  * Validates everything and returns the per-row report plus the file's sha256,
  * which commit must echo back. Inserts nothing. Every row is locked to examId.
@@ -56,6 +62,20 @@ export async function POST(request: Request) {
     .maybeSingle();
 
   if (!exam) return fail(404, "That exam no longer exists.");
+
+  const kind = parseImportKind(body.kind);
+  if (!kind) return fail(400, "Choose what you are uploading.");
+  if (kind === "ngn") {
+    if (scope.kind !== "platform") return fail(403, NGN_ADMIN_ONLY);
+    const preview = await previewNgnImport({
+      objectPath: body.objectPath,
+      autoCreate: body.autoCreate === true,
+      exam,
+    });
+    return preview.ok
+      ? NextResponse.json<ImportPreviewResponse>(preview)
+      : fail(400, preview.error);
+  }
 
   const result = await analyzeUpload(body.objectPath, body.autoCreate === true, {
     id: exam.id,

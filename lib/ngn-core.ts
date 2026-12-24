@@ -41,11 +41,11 @@ const id = z
   .string()
   .max(MAX_ID_LENGTH)
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "Ids are short letters-and-digits codes");
-const label = z.string().trim().min(1, "Every choice needs text").max(500);
+const label = z.string().trim().min(1, "Every choice needs text").max(500, "Keep each choice under 500 characters");
 const choice = z.object({ id, label });
-const choices = z.array(choice).min(2, "Add at least two choices").max(MAX_PICKS_PER_SLOT);
-const template = z.string().trim().min(1, "Write the sentence with its blanks").max(4000);
-const exhibitMd = z.string().trim().min(1).max(20_000).optional();
+const choices = z.array(choice).min(2, "Add at least two choices").max(MAX_PICKS_PER_SLOT, "That is too many choices for one list");
+const template = z.string().trim().min(1, "Write the sentence with its blanks").max(4000, "The sentence is too long");
+const exhibitMd = z.string().trim().min(1).max(20_000, "The patient chart is too long").optional();
 
 const contentShape = z.discriminatedUnion("format", [
   z.object({
@@ -56,13 +56,13 @@ const contentShape = z.discriminatedUnion("format", [
         z.object({
           // An id marks the segment as one the student can highlight.
           segments: z
-            .array(z.object({ text: z.string().min(1).max(4000), id: id.optional() }))
+            .array(z.object({ text: z.string().min(1).max(4000, "A paragraph is too long"), id: id.optional() }))
             .min(1)
-            .max(100),
+            .max(100, "Mark fewer phrases in one paragraph"),
         })
       )
-      .min(1)
-      .max(20),
+      .min(1, "Write the passage")
+      .max(20, "Use fewer paragraphs"),
   }),
   z.object({
     format: z.literal("matrix"),
@@ -253,6 +253,23 @@ export function slotSpecs(content: NgnContent): SlotSpec[] {
   }
 }
 
+/** What an author would call a slot; ids mean nothing to them. */
+export function slotLabel(content: NgnContent, slotId: string): string {
+  switch (content.format) {
+    case "matrix":
+      return content.rows.find((r) => r.id === slotId)?.label ?? slotId;
+    case "grouped":
+      return content.groups.find((g) => g.id === slotId)?.label ?? slotId;
+    case "dropdown":
+    case "dragdrop":
+      return `blank [${content.slots.findIndex((s) => s.id === slotId) + 1}]`;
+    case "highlight":
+      return "the highlighted phrases";
+    case "bowtie":
+      return slotId;
+  }
+}
+
 /** Own properties only: a slot called "constructor" must not find a function. */
 export function picksIn(map: SlotMap | null | undefined, slot: string): string[] {
   return map && Object.hasOwn(map, slot) ? map[slot] : [];
@@ -370,7 +387,7 @@ export function keyIssue(
   const illegal = responseIssue(content, key);
   if (illegal) return `Answer key: ${illegal}`;
   const missing = specs.find((s) => picksIn(key, s.id).length < s.min);
-  return missing ? `The answer key is incomplete for "${missing.id}"` : null;
+  return missing ? `The answer key is incomplete for "${slotLabel(content, missing.id)}"` : null;
 }
 
 /** A question_ngn row joined to its key, exactly as stored. */

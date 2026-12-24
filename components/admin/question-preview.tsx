@@ -32,8 +32,9 @@ export function QuestionPreview({
   multi: boolean;
   /** Non-null = OSCE: render the free-text answer box instead of options. */
   modelAnswer?: string | null;
-  /** Non-null = NGN: render the stored item instead of options. */
-  ngn?: { content: NgnContent | null; key: SlotMap | null } | null;
+  /** Non-null = interactive: render the item instead of options.
+   * "unfinished" while the editor holds something that can't be shown yet. */
+  ngn?: { content: NgnContent | null; key: SlotMap | null } | "unfinished" | null;
 }) {
   const [showKey, setShowKey] = useState(false);
   const imageUrl = questionImageUrl(imagePath);
@@ -77,7 +78,12 @@ export function QuestionPreview({
             </p>
           )}
 
-          {ngn !== null ? (
+          {ngn === "unfinished" ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              The question will appear here once its choices and answers are
+              filled in.
+            </p>
+          ) : ngn !== null ? (
             <div className="mt-3">
               <NgnQuestion
                 content={ngn.content}

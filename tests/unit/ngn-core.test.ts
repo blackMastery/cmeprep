@@ -172,7 +172,7 @@ describe("ngnContentSchema", () => {
 
 describe("keyIssue", () => {
   it("needs every slot keyed, with exact counts", () => {
-    expect(keyIssue(matrix, "zero_one", null, { r1: ["c1"] })).toMatch(/incomplete for "r2"/);
+    expect(keyIssue(matrix, "zero_one", null, { r1: ["c1"] })).toMatch(/incomplete for "Lab/);
     expect(
       keyIssue(bowtie, "zero_one", null, {
         condition: ["n1"],

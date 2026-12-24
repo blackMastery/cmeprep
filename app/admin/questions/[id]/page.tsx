@@ -53,13 +53,20 @@ export default async function EditQuestionPage(
       </div>
 
       <QuestionEditor
-        subjects={subjects}
+        // A case and its questions stay in one exam.
+        subjects={
+          record.caseStudy
+            ? subjects.filter((s) => s.examId === record.caseStudy?.examId)
+            : subjects
+        }
         question={record.question}
         options={record.visibleOptions}
         modelAnswer={record.modelAnswer}
         ngn={record.ngn}
         usageCount={record.usageCount}
         openReportCount={reports.open}
+        allowInteractive
+        caseStudy={record.caseStudy}
       />
 
       <div className="mt-8">

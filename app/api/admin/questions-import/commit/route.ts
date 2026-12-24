@@ -12,19 +12,22 @@ import {
   deleteUploadedImages,
   uploadRowImages,
 } from "@/lib/admin/import";
-import type { ImportCommitResponse, ImportReport } from "@/lib/admin/import-api";
+import {
+  NGN_ADMIN_ONLY,
+  parseImportKind,
+  type ImportCommitResponse,
+  type ImportReport,
+} from "@/lib/admin/import-api";
 import {
   PLACEHOLDER_SUBJECT_ID,
-  normalizeKey,
   type ImportAnalysis,
 } from "@/lib/admin/import-core";
+import { createPlannedTaxonomy } from "@/lib/admin/import-taxonomy";
+import { commitNgnImport } from "@/lib/admin/ngn-import";
 import { diffOptions } from "@/lib/admin/option-diff";
-import { listHierarchy, nextPosition } from "@/lib/admin/taxonomy";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notifyAdminImportFinished } from "@/lib/notifications";
 import { uuid } from "@/lib/validation";
-
-const UNIQUE_VIOLATION = "23505";
 
 /**
  * Rows per insert round-trip. Each chunk costs two sequential calls
@@ -56,7 +59,10 @@ function fail(
 
 /**
  * POST /api/admin/questions-import/commit
- * JSON: { objectPath, examId, autoCreate, fileName, fileSha256 }
+ * JSON: { kind, objectPath, examId, autoCreate, fileName, fileSha256 }
+ *
+ * kind "ngn" (case studies) is handled by commitNgnImport. The rest of this
+ * describes "standard".
  *
  * Re-parses and re-validates the file from scratch (same code path as
  * preview), creates any planned specialties/subjects under the forced exam,
@@ -114,6 +120,30 @@ export async function POST(request: Request) {
   const objectPath = String(body.objectPath ?? "");
   const fileName = String(body.fileName ?? "");
   const autoCreate = body.autoCreate === true;
+
+  const kind = parseImportKind(body.kind);
+  if (!kind) return fail(400, "Choose what you are uploading.");
+  if (kind === "ngn") {
+    if (scope.kind !== "platform") return fail(403, NGN_ADMIN_ONLY);
+    const response = await commitNgnImport({
+      objectPath,
+      autoCreate,
+      expectedSha,
+      fileName,
+      exam,
+      userId: user.id,
+    });
+    if (response.body.ok) {
+      revalidatePath("/admin/questions");
+      revalidatePath("/admin/questions/cases");
+      revalidatePath("/admin/subjects");
+      revalidatePath("/admin/exams");
+    }
+    return NextResponse.json<ImportCommitResponse>(response.body, {
+      status: response.status,
+    });
+  }
+
   const result = await analyzeUpload(objectPath, autoCreate, {
     id: exam.id,
     name: exam.name,
@@ -147,149 +177,12 @@ export async function POST(request: Request) {
 
   const now = new Date().toISOString();
 
-  // ── Execute the taxonomy creation plan ──────────────────────
-  // Fully-qualified case-insensitive keys mirror the core; 23505 means an
-  // exact-name race with another admin — refetch SCOPED BY PARENT (subject
-  // names are only unique per specialty now, so a bare name lookup would be
-  // ambiguous) and continue.
-  const hierarchy = await listHierarchy();
-
-  const examIdByNorm = new Map<string, string>();
-  const specialtyIdByKey = new Map<string, string>();
-  const subjectIdByKey = new Map<string, string>();
-  const specialtyPositions = new Map<string, { position: number }[]>();
-  const subjectPositions = new Map<string, { position: number }[]>();
-
-  for (const hierarchyExam of hierarchy) {
-    const examNorm = normalizeKey(hierarchyExam.name);
-    examIdByNorm.set(examNorm, hierarchyExam.id);
-    for (const sp of hierarchyExam.specialties) {
-      const specKey = `${examNorm}::${normalizeKey(sp.name)}`;
-      specialtyIdByKey.set(specKey, sp.id);
-      specialtyPositions.set(
-        hierarchyExam.id,
-        [
-          ...(specialtyPositions.get(hierarchyExam.id) ?? []),
-          { position: sp.position },
-        ]
-      );
-      for (const subject of sp.subjects) {
-        const subjKey = `${specKey}::${normalizeKey(subject.name)}`;
-        subjectIdByKey.set(subjKey, subject.id);
-        subjectPositions.set(
-          sp.id,
-          [
-            ...(subjectPositions.get(sp.id) ?? []),
-            { position: subject.position },
-          ]
-        );
-      }
-    }
-  }
-
-  const createdSpecialties: string[] = [];
-  const createdSubjects: string[] = [];
-
-  for (const planned of analysis.creationPlan.specialties) {
-    const examNorm = normalizeKey(planned.examName);
-    const key = `${examNorm}::${normalizeKey(planned.name)}`;
-    if (specialtyIdByKey.has(key)) continue;
-
-    const examId = examIdByNorm.get(examNorm);
-    if (!examId) {
-      return fail(500, `Missing exam for specialty "${planned.name}".`);
-    }
-
-    const siblings = specialtyPositions.get(examId) ?? [];
-    const { data, error } = await admin
-      .from("specialties")
-      .insert({
-        exam_id: examId,
-        name: planned.name,
-        position: nextPosition(siblings),
-      })
-      .select("id")
-      .single();
-
-    if (error?.code === UNIQUE_VIOLATION) {
-      const { data: existing } = await admin
-        .from("specialties")
-        .select("id")
-        .eq("exam_id", examId)
-        .eq("name", planned.name)
-        .maybeSingle();
-      if (!existing)
-        return fail(500, `Could not create specialty "${planned.name}".`);
-      specialtyIdByKey.set(key, existing.id);
-      continue;
-    }
-    if (error || !data) {
-      return fail(500, `Could not create specialty "${planned.name}".`);
-    }
-
-    specialtyIdByKey.set(key, data.id);
-    specialtyPositions.set(examId, [...siblings, { position: siblings.length }]);
-    createdSpecialties.push(`${planned.examName} › ${planned.name}`);
-    await audit(
-      user.id,
-      "specialty.create",
-      data.id,
-      { name: planned.name, examId, via: "bulk_import" },
-      orgId
-    );
-  }
-
-  for (const planned of analysis.creationPlan.subjects) {
-    const specKey = `${normalizeKey(planned.examName)}::${normalizeKey(planned.specialtyName)}`;
-    const key = `${specKey}::${normalizeKey(planned.name)}`;
-    if (subjectIdByKey.has(key)) continue;
-
-    const specialtyId = specialtyIdByKey.get(specKey);
-    if (!specialtyId) {
-      return fail(500, `Missing specialty for subject "${planned.name}".`);
-    }
-
-    const siblings = subjectPositions.get(specialtyId) ?? [];
-    const { data, error } = await admin
-      .from("subjects")
-      .insert({
-        specialty_id: specialtyId,
-        name: planned.name,
-        position: nextPosition(siblings),
-      })
-      .select("id")
-      .single();
-
-    if (error?.code === UNIQUE_VIOLATION) {
-      const { data: existing } = await admin
-        .from("subjects")
-        .select("id")
-        .eq("specialty_id", specialtyId)
-        .eq("name", planned.name)
-        .maybeSingle();
-      if (!existing)
-        return fail(500, `Could not create subject "${planned.name}".`);
-      subjectIdByKey.set(key, existing.id);
-      continue;
-    }
-    if (error || !data) {
-      return fail(500, `Could not create subject "${planned.name}".`);
-    }
-
-    subjectIdByKey.set(key, data.id);
-    subjectPositions.set(specialtyId, [
-      ...siblings,
-      { position: siblings.length },
-    ]);
-    createdSubjects.push(`${planned.specialtyName} › ${planned.name}`);
-    await audit(
-      user.id,
-      "subject.create",
-      data.id,
-      { name: planned.name, specialtyId, via: "bulk_import" },
-      orgId
-    );
-  }
+  const created = await createPlannedTaxonomy(admin, analysis.creationPlan, {
+    userId: user.id,
+    orgId,
+  });
+  if (!created.ok) return fail(500, created.error);
+  const { createdSpecialties, createdSubjects } = created;
 
   // ── Patch placeholder subject ids with the real ones ────────
   type InsertableRow = (typeof analysis.validRows)[number] & {
@@ -299,8 +192,7 @@ export async function POST(request: Request) {
   for (const row of analysis.validRows) {
     let subjectId = row.input.subjectId;
     if (subjectId === PLACEHOLDER_SUBJECT_ID) {
-      const key = `${normalizeKey(row.examName)}::${normalizeKey(row.specialtyName)}::${normalizeKey(row.subjectName)}`;
-      const resolved = subjectIdByKey.get(key);
+      const resolved = created.subjectIdOf(row);
       if (!resolved) {
         return fail(500, `Could not resolve subject for row ${row.rowNumber}.`);
       }

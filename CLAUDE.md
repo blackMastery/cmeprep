@@ -159,6 +159,28 @@ can name the diagnosis. Past papers keep their chart after a case is
 unpublished, so `loadCaseCharts` must not filter on that. `CaseChart` is keyed
 by case, not question, to keep its open and scroll state between items.
 
+### Writing cases and interactive questions
+
+Platform admins only; org authors get 403. An item is written as one
+`AuthoredItem` (content, rule, cause slot, key), and `checkAuthoredItem` in
+`lib/ngn-authoring-core.ts` is the check the editor, the actions and the
+importer share. That module handles keys, so only admin screens may import it.
+`saveQuestion` inserts a new version only when the item really changed.
+
+The importer has two kinds (`ImportKind`), chosen by the admin and never
+guessed: the parser refuses a file of the other kind and names the right one.
+Kind `ngn` is `lib/admin/ngn-import-core.ts`. An answer that doesn't match a
+choice is an error naming the closest one, never a guess, and one error blocks
+the whole file (standalone items have no id, so a second upload would
+duplicate them). The commit fingerprint includes the kind.
+
+A case is edited at `/admin/questions/cases/[id]` and is published,
+unpublished and deleted WHOLE, there and nowhere else: `caseBlocker` is the
+gate, and the question actions refuse to do it to one item. Positions are
+unique among live items, so a reorder marks the moving ones deleted for a
+moment. Editing a chart panel changes past papers too (panels have no
+versions).
+
 ### Exam documents are paid-only
 
 `exam_documents` is deny-all to client roles and its bucket is private, so the

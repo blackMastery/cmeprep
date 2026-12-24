@@ -28,6 +28,29 @@ export type PublishCandidate = {
   ngn: NgnVersionRow | null;
 };
 
+/**
+ * Why a case study can't go live, or null. A case is dealt as one unit, so it
+ * is published as one: any missing or broken item holds back all six.
+ */
+export function caseBlocker(input: {
+  /** Live items, each with its own publishBlocker verdict. */
+  items: readonly { position: number; blocker: string | null }[];
+  /** Each chart panel's visible_from. */
+  panels: readonly number[];
+}): string | null {
+  const positions = input.items.map((i) => i.position).sort((a, b) => a - b);
+  if (positions.join() !== "1,2,3,4,5,6") {
+    return `A case study needs exactly six questions. This one has ${positions.length}.`;
+  }
+  const broken = [...input.items]
+    .sort((a, b) => a.position - b.position)
+    .find((i) => i.blocker !== null);
+  if (broken) return `Question ${broken.position}: ${broken.blocker}`;
+  // Without one, the first question would open beside an empty chart.
+  if (!input.panels.includes(1)) return "Add a chart panel that shows from question 1.";
+  return null;
+}
+
 /** Human-readable reason this question must not go live, or null if it may. */
 export function publishBlocker(q: PublishCandidate): string | null {
   // OSCE's answer key is the model answer, not options — a published station

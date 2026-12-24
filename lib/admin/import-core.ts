@@ -480,6 +480,79 @@ function isExampleRow(
   );
 }
 
+/**
+ * Find a row's subject by name, planning whatever is missing when allowed:
+ * new specialties and subjects are added to `plan` and announced in `lines`,
+ * once each. Shared by the standard and the case-study parser. The exam is
+ * never planned: it was chosen on the page.
+ */
+export function taxonomyResolver(
+  taxonomy: TaxonomySnapshot,
+  autoCreate: boolean,
+  plan: CreationPlan,
+  lines: ReportLine[]
+) {
+  const examsByName = new Map(
+    taxonomy.exams.map((e) => [normalizeKey(e.name), e])
+  );
+  const plannedSpecialties = new Set<string>();
+  const plannedSubjects = new Set<string>();
+
+  return (
+    row: number,
+    examName: string,
+    specialtyName: string,
+    subjectName: string
+  ): { subjectId: string | null; errors: string[] } => {
+    const specKey = `${normalizeKey(examName)}::${normalizeKey(specialtyName)}`;
+    const subjKey = `${specKey}::${normalizeKey(subjectName)}`;
+
+    const exam = examsByName.get(normalizeKey(examName));
+    const specialty = exam?.specialties.find(
+      (s) => normalizeKey(s.name) === normalizeKey(specialtyName)
+    );
+    const subject = specialty?.subjects.find(
+      (s) => normalizeKey(s.name) === normalizeKey(subjectName)
+    );
+    if (subject) return { subjectId: subject.id, errors: [] };
+
+    // Name the FIRST missing level — that's the one to create.
+    const refuse = (message: string) => ({ subjectId: null, errors: [message] });
+    if (!exam) {
+      return refuse(
+        `Exam "${examName}" doesn't exist. Open import from that exam's page after creating it.`
+      );
+    }
+    if (!autoCreate) {
+      return refuse(
+        specialty
+          ? `Subject "${subjectName}" doesn't exist under "${examName} › ${specialtyName}". Create it first, or enable auto-create.`
+          : `Specialty "${specialtyName}" doesn't exist under "${examName}". Create it first, or enable auto-create.`
+      );
+    }
+
+    if (!specialty && !plannedSpecialties.has(specKey)) {
+      plannedSpecialties.add(specKey);
+      plan.specialties.push({ examName, name: specialtyName });
+      lines.push({
+        row,
+        severity: "info",
+        message: `Will create specialty "${specialtyName}" under "${examName}".`,
+      });
+    }
+    if (!plannedSubjects.has(subjKey)) {
+      plannedSubjects.add(subjKey);
+      plan.subjects.push({ examName, specialtyName, name: subjectName });
+      lines.push({
+        row,
+        severity: "info",
+        message: `Will create subject "${subjectName}" in "${examName} › ${specialtyName}".`,
+      });
+    }
+    return { subjectId: null, errors: [] };
+  };
+}
+
 export function parseMatrix(
   input: {
     header: unknown[];
@@ -529,16 +602,16 @@ export function parseMatrix(
   // Taxonomy lookups, casefolded once. All plan keys are FULLY QUALIFIED
   // (exam::specialty::subject) — blank cells fall back to the default names
   // before keying, so identical names under different parents never collide.
-  const examsByName = new Map(
-    taxonomy.exams.map((e) => [normalizeKey(e.name), e])
+  const resolveSubject = taxonomyResolver(
+    taxonomy,
+    opts.autoCreateTaxonomy,
+    creationPlan,
+    lines
   );
   const defaultExamNorm =
     taxonomy.defaultExamName === null
       ? null
       : normalizeKey(taxonomy.defaultExamName);
-  const plannedSpecialties = new Set<string>();
-  const plannedSubjects = new Set<string>();
-
   const stemFirstRow = new Map<string, number>();
 
   // First pass: coerce + drop blank rows, so the row cap counts real data.
@@ -785,76 +858,13 @@ export function parseMatrix(
       }
     }
 
-    // Taxonomy resolution: walk exam → specialty → subject. Only runs once
-    // the names above resolved (fallback applied, nothing blank).
+    // Taxonomy resolution. Only runs once the names above resolved (fallback
+    // applied, nothing blank).
     let subjectId: string | null = null;
     if (examName !== "" && specialtyName !== "" && subjectName !== "") {
-      const examNorm = normalizeKey(examName);
-      const specNorm = normalizeKey(specialtyName);
-      const subjNorm = normalizeKey(subjectName);
-
-      const existingExam = examsByName.get(examNorm);
-      const existingSpec = existingExam?.specialties.find(
-        (s) => normalizeKey(s.name) === specNorm
-      );
-      const existingSubject = existingSpec?.subjects.find(
-        (s) => normalizeKey(s.name) === subjNorm
-      );
-
-      if (existingSubject) {
-        subjectId = existingSubject.id;
-      } else if (!opts.autoCreateTaxonomy) {
-        // Name the FIRST missing level — that's the one to create.
-        // The exam is forced and must already exist (loaded by id on the API).
-        if (!existingExam) {
-          rowErrors.push(
-            `Exam "${examName}" doesn't exist. Open import from that exam's page after creating it.`
-          );
-        } else if (!existingSpec) {
-          rowErrors.push(
-            `Specialty "${specialtyName}" doesn't exist under "${examName}". Create it first, or enable auto-create.`
-          );
-        } else {
-          rowErrors.push(
-            `Subject "${subjectName}" doesn't exist under "${examName} › ${specialtyName}". Create it first, or enable auto-create.`
-          );
-        }
-      } else {
-        if (!existingExam) {
-          rowErrors.push(
-            `Exam "${examName}" doesn't exist. Open import from that exam's page after creating it.`
-          );
-        }
-        const specKey = `${examNorm}::${specNorm}`;
-        if (existingExam && !existingSpec && !plannedSpecialties.has(specKey)) {
-          plannedSpecialties.add(specKey);
-          creationPlan.specialties.push({ examName, name: specialtyName });
-          lines.push({
-            row: rowNumber,
-            severity: "info",
-            message: `Will create specialty "${specialtyName}" under "${examName}".`,
-          });
-        }
-        const subjKey = `${specKey}::${subjNorm}`;
-        if (
-          existingExam &&
-          (existingSpec || plannedSpecialties.has(specKey)) &&
-          !existingSubject &&
-          !plannedSubjects.has(subjKey)
-        ) {
-          plannedSubjects.add(subjKey);
-          creationPlan.subjects.push({
-            examName,
-            specialtyName,
-            name: subjectName,
-          });
-          lines.push({
-            row: rowNumber,
-            severity: "info",
-            message: `Will create subject "${subjectName}" in "${examName} › ${specialtyName}".`,
-          });
-        }
-      }
+      const resolved = resolveSubject(rowNumber, examName, specialtyName, subjectName);
+      subjectId = resolved.subjectId;
+      rowErrors.push(...resolved.errors);
     }
 
     // Options array in letter order, correctness attached BEFORE compaction.

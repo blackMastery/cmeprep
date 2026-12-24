@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { publishBlocker, type PublishCandidate } from "@/lib/admin/publish-gate";
+import { caseBlocker, publishBlocker, type PublishCandidate } from "@/lib/admin/publish-gate";
 
 function candidate(overrides: Partial<PublishCandidate> = {}): PublishCandidate {
   return {
@@ -166,5 +166,36 @@ describe("publishBlocker", () => {
         /format/
       );
     });
+  });
+});
+
+describe("caseBlocker", () => {
+  const items = [1, 2, 3, 4, 5, 6].map((position) => ({
+    position,
+    blocker: null as string | null,
+  }));
+
+  it("clears six sound questions with a chart from question 1", () => {
+    expect(caseBlocker({ items, panels: [3, 1] })).toBeNull();
+    expect(caseBlocker({ items: [...items].reverse(), panels: [1] })).toBeNull();
+  });
+
+  it("blocks a case without exactly six questions in places 1 to 6", () => {
+    expect(caseBlocker({ items: items.slice(0, 5), panels: [1] })).toMatch(/has 5/);
+    expect(caseBlocker({ items: [], panels: [1] })).toMatch(/has 0/);
+  });
+
+  it("names the first question that can't go live", () => {
+    const broken = items.map((i) =>
+      i.position >= 4 ? { ...i, blocker: "Add options." } : i
+    );
+    expect(caseBlocker({ items: broken.reverse(), panels: [1] })).toBe(
+      "Question 4: Add options."
+    );
+  });
+
+  it("blocks a case whose first question would have no chart", () => {
+    expect(caseBlocker({ items, panels: [2] })).toMatch(/question 1/);
+    expect(caseBlocker({ items, panels: [] })).toMatch(/question 1/);
   });
 });

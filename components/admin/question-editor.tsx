@@ -6,7 +6,12 @@ import { GripVertical, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Difficulty, Question, QuestionType } from "@/lib/supabase/types";
 import {
-  NGN_FORMAT_LABEL,
+  authoredKeyChanged,
+  blankItem,
+  checkAuthoredItem,
+  type AuthoredItem,
+} from "@/lib/ngn-authoring-core";
+import {
   ngnContentSchema,
   parseSlotMap,
   type NgnVersionRow,
@@ -23,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormMessage } from "@/components/auth/form-parts";
 import { AdminSelect, AdminSubmit } from "@/components/admin/form-parts";
 import { QuestionPreview } from "@/components/admin/question-preview";
+import { NgnFields, newChoiceId } from "@/components/admin/ngn-fields";
 import { ImageUpload } from "@/components/admin/image-upload";
 import { ConfirmAction } from "@/components/confirm-dialog";
 
@@ -56,6 +62,8 @@ export function QuestionEditor({
   usageCount = 0,
   basePath = "/admin/questions",
   openReportCount = 0,
+  allowInteractive = false,
+  caseStudy = null,
 }: {
   subjects: SubjectOption[];
   question?: Question;
@@ -69,6 +77,10 @@ export function QuestionEditor({
   basePath?: string;
   /** Open student reports on this question — offers "Resolve as fixed?". */
   openReportCount?: number;
+  /** Platform admins only: the action refuses everyone else. */
+  allowInteractive?: boolean;
+  /** The case this question is in, or is being added to. */
+  caseStudy?: { id: string; ref: string; position: number } | null;
 }) {
   const [state, formAction] = useActionState<QuestionState, FormData>(
     saveQuestion,
@@ -129,19 +141,21 @@ export function QuestionEditor({
 
   const isMulti = type === "mcq_multi";
   const isOsce = type === "osce";
-  // An NGN question stays one: its item and key are not in this form, and
-  // saveQuestion refuses the change in either direction.
-  const isNgn = question?.type === "ngn";
-  const ngnPreview = useMemo(
-    () =>
-      isNgn
-        ? {
-            content: ngnContentSchema.safeParse(ngn?.content).data ?? null,
-            key: parseSlotMap(ngn?.answer_key),
-          }
-        : null,
-    [isNgn, ngn]
+  const isNgn = type === "ngn";
+  // What is stored, for telling whether the key changed.
+  const storedNgn = useMemo((): AuthoredItem | null => {
+    const content = ngnContentSchema.safeParse(ngn?.content).data;
+    const key = parseSlotMap(ngn?.answer_key);
+    return ngn && content && key
+      ? { content, key, rule: ngn.scoring_rule, causeSlot: ngn.cause_slot }
+      : null;
+  }, [ngn]);
+  const [item, setItem] = useState<AuthoredItem>(
+    () => storedNgn ?? blankItem("matrix", newChoiceId)
   );
+  const checkedItem = useMemo(() => checkAuthoredItem(item), [item]);
+  // An org admin can open one but not change it, so nothing is sent.
+  const canEditItem = isNgn && allowInteractive;
   const correctCount = rows.filter((r) => r.isCorrect).length;
 
   // What actually gets submitted: OSCE questions carry no options at all —
@@ -152,6 +166,13 @@ export function QuestionEditor({
   );
 
   const keyWillChange = useMemo(() => {
+    if (canEditItem) {
+      return (
+        checkedItem.ok &&
+        question !== undefined &&
+        (!storedNgn || authoredKeyChanged(storedNgn, checkedItem.item))
+      );
+    }
     if (!options) return false;
     const before = new Set(
       options.filter((o) => !o.deleted_at && o.is_correct).map((o) => o.id)
@@ -164,7 +185,7 @@ export function QuestionEditor({
     if (before.size !== after.size) return true;
     for (const id of before) if (!after.has(id)) return true;
     return false;
-  }, [options, submittedRows]);
+  }, [canEditItem, checkedItem, options, question, storedNgn, submittedRows]);
 
   const needsConfirm = keyWillChange && usageCount > 0;
 
@@ -218,11 +239,29 @@ export function QuestionEditor({
       className="grid gap-8 lg:grid-cols-[1fr_22rem]"
     >
       {question && <input type="hidden" name="questionId" value={question.id} />}
+      {!question && caseStudy && (
+        <input type="hidden" name="caseId" value={caseStudy.id} />
+      )}
+      {canEditItem && <input type="hidden" name="ngn" value={JSON.stringify(item)} />}
       <input type="hidden" name="options" value={optionsPayload} />
       <input type="hidden" name="imagePath" value={imagePath ?? ""} />
 
       <div className="space-y-6">
         <FormMessage error={state?.error} success={state?.success} />
+
+        {caseStudy && (
+          <p className="rounded-lg border border-border bg-secondary/40 px-4 py-3 text-sm">
+            {question ? "Question" : "Adding question"} {caseStudy.position} of 6
+            in case study{" "}
+            <Link
+              href={`/admin/questions/cases/${caseStudy.id}`}
+              className="font-medium text-primary underline-offset-4 hover:underline"
+            >
+              {caseStudy.ref}
+            </Link>
+            . The patient chart is edited there.
+          </p>
+        )}
 
         <Card className="[--card-spacing:--spacing(5)]">
           <CardContent className="space-y-5">
@@ -268,14 +307,22 @@ export function QuestionEditor({
                 value={type}
                 onChange={(e) => changeType(e.target.value as QuestionType)}
               >
-                {isNgn ? (
-                  <option value="ngn">NGN</option>
+                {/* Past papers read the type to know how to show the
+                    question, so a saved one can't become interactive or stop
+                    being so. */}
+                {question?.type === "ngn" ? (
+                  <option value="ngn">Interactive format</option>
                 ) : (
                   <>
                     <option value="mcq_single">Single answer</option>
                     <option value="mcq_multi">Multi answer</option>
                     <option value="image_based">Image based</option>
-                    <option value="osce">OSCE (open answer)</option>
+                    {!caseStudy && (
+                      <option value="osce">OSCE (open answer)</option>
+                    )}
+                    {!question && allowInteractive && (
+                      <option value="ngn">Interactive format</option>
+                    )}
                   </>
                 )}
               </AdminSelect>
@@ -322,17 +369,20 @@ export function QuestionEditor({
           </CardContent>
         </Card>
 
-        {isNgn ? (
+        {canEditItem ? (
+          <NgnFields
+            item={item}
+            onChange={setItem}
+            inCase={caseStudy !== null}
+            issue={checkedItem.ok ? null : checkedItem.error}
+            error={fieldError("ngn")}
+          />
+        ) : isNgn ? (
           <Card className="[--card-spacing:--spacing(5)]">
             <CardContent>
-              <h2 className="font-display text-lg">
-                {ngnPreview?.content
-                  ? `${NGN_FORMAT_LABEL[ngnPreview.content.format]} item`
-                  : "NGN item"}
-              </h2>
+              <h2 className="font-display text-lg">Interactive question</h2>
               <p className="text-xs text-muted-foreground">
-                The choices and answer key can&apos;t be edited here. The
-                preview shows them as stored.
+                Only platform admins can edit this question.
               </p>
             </CardContent>
           </Card>
@@ -512,6 +562,18 @@ export function QuestionEditor({
       <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
         <Card className="[--card-spacing:--spacing(5)]">
           <CardContent className="space-y-4">
+            {caseStudy ? (
+              <p className="text-sm">
+                A case study&apos;s questions are published together, from{" "}
+                <Link
+                  href={`/admin/questions/cases/${caseStudy.id}`}
+                  className="font-medium text-primary underline-offset-4 hover:underline"
+                >
+                  its page
+                </Link>
+                .
+              </p>
+            ) : (
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
@@ -521,16 +583,21 @@ export function QuestionEditor({
               />
               Published
             </label>
-            <p className="text-xs text-muted-foreground">
-              Drafts are invisible to students and never enter a test.
-            </p>
+            )}
+            {!caseStudy && (
+              <p className="text-xs text-muted-foreground">
+                Drafts are invisible to students and never enter a test.
+              </p>
+            )}
 
             {needsConfirm && (
               <div className="space-y-2 rounded-lg bg-destructive/10 p-3">
                 <p className="text-xs text-destructive">
                   This question has been used in {usageCount} test
-                  {usageCount === 1 ? "" : "s"}. Changing the answer key will make
-                  past reviews disagree with the scores already given.
+                  {usageCount === 1 ? "" : "s"}.{" "}
+                  {isNgn
+                    ? "Those keep the old answers; new tests get the new ones."
+                    : "Changing the answer key will make past reviews disagree with the scores already given."}
                 </p>
                 <label className="flex items-start gap-2 text-xs text-destructive">
                   <input
@@ -585,7 +652,15 @@ export function QuestionEditor({
           }))}
           multi={isMulti}
           modelAnswer={isOsce ? modelAnswer : null}
-          ngn={ngnPreview}
+          ngn={
+            isNgn
+              ? canEditItem
+                ? checkedItem.ok
+                  ? checkedItem.item
+                  : "unfinished"
+                : (storedNgn ?? { content: null, key: null })
+              : null
+          }
         />
       </aside>
     </form>

@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash } from "node:crypto";
 
-import type { Workbook } from "exceljs";
+import type { Workbook, Worksheet } from "exceljs";
 import {
   COLUMNS,
   EXAMPLE_ROWS,
@@ -19,6 +19,7 @@ import {
   type TaxonomySnapshot,
   type ValidRow,
 } from "@/lib/admin/import-core";
+import { looksLikeNgnSheet, WRONG_KIND } from "@/lib/admin/ngn-import-core";
 import {
   extractRowImages,
   fetchImageFromUrl,
@@ -48,7 +49,7 @@ import {
  */
 
 /** Bound scans so a sheet with formatting on row 1,000,000 can't hurt us. */
-const MAX_SCAN_ROWS = 5000;
+export const MAX_SCAN_ROWS = 5000;
 const MAX_SCAN_COLUMNS = 64;
 
 const SHEET_NAME = "Questions";
@@ -62,6 +63,8 @@ export type WorkbookMatrix = {
   header: unknown[];
   rows: { rowNumber: number; cells: unknown[]; image?: RowImageMeta }[];
   imageWarnings: string[];
+  /** The workbook is the other upload type (lib/admin/ngn-import-core.ts). */
+  isNgnFile: boolean;
 };
 
 /**
@@ -163,12 +166,10 @@ async function stripUnsupportedParts(
 /** Picture bytes, keyed by spreadsheet row. Never crosses into the pure core. */
 export type ImagePayloads = Map<number, EmbeddedImage>;
 
-export async function workbookToMatrix(
+/** Open an .xlsx, working around the parts exceljs can't read. */
+export async function loadWorkbook(
   buffer: ArrayBuffer
-): Promise<
-  | { ok: true; matrix: WorkbookMatrix; images: ImagePayloads }
-  | { ok: false; error: string }
-> {
+): Promise<{ ok: true; workbook: Workbook } | { ok: false; error: string }> {
   const ExcelJS = (await import("exceljs")).default;
 
   // Tried in order, each giving up more of what exceljs chokes on. Every
@@ -207,6 +208,28 @@ export async function workbookToMatrix(
     };
   }
 
+  return { ok: true, workbook };
+}
+
+/** One row's raw cell values. */
+export function readCells(worksheet: Worksheet, rowNumber: number): unknown[] {
+  const row = worksheet.getRow(rowNumber);
+  return Array.from(
+    { length: MAX_SCAN_COLUMNS },
+    (_, i) => row.getCell(i + 1).value
+  );
+}
+
+export async function workbookToMatrix(
+  buffer: ArrayBuffer
+): Promise<
+  | { ok: true; matrix: WorkbookMatrix; images: ImagePayloads }
+  | { ok: false; error: string }
+> {
+  const loaded = await loadWorkbook(buffer);
+  if (!loaded.ok) return loaded;
+  const { workbook } = loaded;
+
   // Prefer the sheet the template ships with; else the first visible sheet
   // (protects against user scratch sheets and hidden lookup sheets).
   const worksheet =
@@ -218,16 +241,7 @@ export async function workbookToMatrix(
     return { ok: false, error: "The workbook has no worksheets." };
   }
 
-  const readCells = (rowNumber: number): unknown[] => {
-    const row = worksheet.getRow(rowNumber);
-    const cells: unknown[] = [];
-    for (let col = 1; col <= MAX_SCAN_COLUMNS; col++) {
-      cells.push(row.getCell(col).value);
-    }
-    return cells;
-  };
-
-  const header = readCells(1);
+  const header = readCells(worksheet, 1);
 
   if (worksheet.rowCount > MAX_SCAN_ROWS) {
     return {
@@ -256,14 +270,19 @@ export async function workbookToMatrix(
   for (let rowNumber = 2; rowNumber <= last; rowNumber++) {
     rows.push({
       rowNumber,
-      cells: readCells(rowNumber),
+      cells: readCells(worksheet, rowNumber),
       image: imageMeta(byRow.get(rowNumber)),
     });
   }
 
   return {
     ok: true,
-    matrix: { header, rows, imageWarnings: warnings },
+    matrix: {
+      header,
+      rows,
+      imageWarnings: warnings,
+      isNgnFile: workbook.worksheets.some((ws) => looksLikeNgnSheet(readCells(ws, 1))),
+    },
     images: byRow,
   };
 }
@@ -279,6 +298,39 @@ function imageMeta(image: EmbeddedImage | undefined): RowImageMeta | undefined {
         byteLength: image.byteLength,
       }
     : { kind: "error", message: image.message };
+}
+
+/** Fetch an uploaded workbook, refusing any path the wizard didn't mint. */
+export async function downloadImport(
+  objectPath: unknown
+): Promise<{ ok: true; buffer: ArrayBuffer } | { ok: false; error: string }> {
+  if (typeof objectPath !== "string" || !isImportObjectPath(objectPath)) {
+    return { ok: false, error: "Upload the .xlsx again — its reference is missing or malformed." };
+  }
+
+  const { data, error } = await createAdminClient()
+    .storage.from(QUESTION_IMPORT_BUCKET)
+    .download(objectPath);
+
+  if (error || !data) {
+    return {
+      ok: false,
+      error: "That upload is no longer available — choose the file again.",
+    };
+  }
+  if (data.size === 0) {
+    return { ok: false, error: "That file is empty." };
+  }
+  // The bucket enforces this too; checking here turns a Storage-side rejection
+  // into a message that names the actual limit.
+  if (data.size > MAX_IMPORT_UPLOAD_BYTES) {
+    return {
+      ok: false,
+      error: "Files are limited to 25 MB. Split the sheet and import in parts.",
+    };
+  }
+
+  return { ok: true, buffer: await data.arrayBuffer() };
 }
 
 /**
@@ -306,33 +358,9 @@ export async function analyzeUpload(
     }
   | { ok: false; error: string }
 > {
-  if (typeof objectPath !== "string" || !isImportObjectPath(objectPath)) {
-    return { ok: false, error: "Upload the .xlsx again — its reference is missing or malformed." };
-  }
-
-  const { data, error } = await createAdminClient()
-    .storage.from(QUESTION_IMPORT_BUCKET)
-    .download(objectPath);
-
-  if (error || !data) {
-    return {
-      ok: false,
-      error: "That upload is no longer available — choose the file again.",
-    };
-  }
-  if (data.size === 0) {
-    return { ok: false, error: "That file is empty." };
-  }
-  // The bucket enforces this too; checking here turns a Storage-side rejection
-  // into a message that names the actual limit.
-  if (data.size > MAX_IMPORT_UPLOAD_BYTES) {
-    return {
-      ok: false,
-      error: "Files are limited to 25 MB. Split the sheet and import in parts.",
-    };
-  }
-
-  const buffer = await data.arrayBuffer();
+  const download = await downloadImport(objectPath);
+  if (!download.ok) return download;
+  const { buffer } = download;
   const matrixResult = await workbookToMatrix(buffer);
   if (!matrixResult.ok) return { ok: false, error: matrixResult.error };
 
@@ -341,6 +369,10 @@ export async function analyzeUpload(
     autoCreateTaxonomy,
     forcedExam,
   });
+  // Its headers are all "missing"; say what is actually wrong instead.
+  if (analysis.fileErrors.length > 0 && matrixResult.matrix.isNgnFile) {
+    analysis.fileErrors = [WRONG_KIND.standard];
+  }
 
   return {
     ok: true,
@@ -477,7 +509,7 @@ export async function deleteImportObject(objectPath: string): Promise<void> {
   if (error) console.error("import_object_cleanup_failed", { objectPath, error });
 }
 
-async function taxonomySnapshot(): Promise<TaxonomySnapshot> {
+export async function taxonomySnapshot(): Promise<TaxonomySnapshot> {
   const hierarchy = await listHierarchy();
 
   // Default names resolved by FIXED id, never by name — admins may rename
@@ -616,9 +648,13 @@ export async function buildTemplateBuffer(): Promise<ArrayBuffer> {
     ws.addRow(templateColumns.map((column) => example[column.key] ?? ""));
   }
 
+  return toArrayBuffer(workbook);
+}
+
+/** writeBuffer returns a Node Buffer; copy into a standalone ArrayBuffer so
+ * it satisfies BodyInit without byteOffset surprises. */
+export async function toArrayBuffer(workbook: Workbook): Promise<ArrayBuffer> {
   const buffer = await workbook.xlsx.writeBuffer();
-  // writeBuffer returns a Node Buffer; copy into a standalone ArrayBuffer so
-  // it satisfies BodyInit without byteOffset surprises.
   const bytes = new Uint8Array(buffer as unknown as Uint8Array);
   const out = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(out).set(bytes);

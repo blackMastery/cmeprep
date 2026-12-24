@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Flag, Plus } from "lucide-react";
+import { ClipboardList, Flag, Plus } from "lucide-react";
 import { listQuestions } from "@/lib/admin/questions";
 import { listHierarchy } from "@/lib/admin/taxonomy";
 import { questionFiltersFromSearchParams } from "@/lib/admin/question-filters-core";
@@ -35,6 +35,12 @@ export default async function AdminQuestionsPage(
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="lg" asChild>
+            <Link href="/admin/questions/cases">
+              <ClipboardList data-icon="inline-start" />
+              Case studies
+            </Link>
+          </Button>
           <Button variant="outline" size="lg" asChild>
             <Link href="/admin/questions/reports">
               <Flag data-icon="inline-start" />

@@ -35,7 +35,7 @@ export default async function ExamImportPage(
         </h1>
       </div>
 
-      <ImportWizard examId={exam.id} examName={exam.name} />
+      <ImportWizard examId={exam.id} examName={exam.name} allowNgn />
     </div>
   );
 }

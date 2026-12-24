@@ -34,7 +34,7 @@ const TYPE_LABEL: Record<string, string> = {
   mcq_multi: "Multi",
   image_based: "Image",
   osce: "OSCE",
-  ngn: "NGN",
+  ngn: "Interactive",
 };
 
 export function QuestionsTable({
@@ -203,6 +203,7 @@ function QuestionCard({
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           {row.examName && <span>{row.examName}</span>}
+          <CaseBadge row={row} linked={basePath === "/admin/questions"} />
           <span>
             {row.subjectName} · {row.specialtyName}
           </span>
@@ -246,6 +247,19 @@ function OptionCount({ row }: { row: QuestionListRow }) {
         />
       )}
     </span>
+  );
+}
+
+/** "CS-01 · 3 of 6". Case pages are platform-admin only, so org admins get
+ * the badge without the link. */
+function CaseBadge({ row, linked }: { row: QuestionListRow; linked: boolean }) {
+  if (!row.caseStudy) return null;
+  const { id, ref, position } = row.caseStudy;
+  const text = `${ref} · ${position} of 6`;
+  return (
+    <Badge variant="outline" className="mt-1" asChild={linked}>
+      {linked ? <Link href={`/admin/questions/cases/${id}`}>{text}</Link> : text}
+    </Badge>
   );
 }
 
@@ -306,6 +320,7 @@ function QuestionRow({
         >
           {row.stem}
         </Link>
+        <CaseBadge row={row} linked={basePath === "/admin/questions"} />
       </TableCell>
 
       <TableCell className="whitespace-nowrap text-sm">
@@ -528,7 +543,8 @@ function QuestionActions({
             </Link>
           </Button>
 
-          {!row.deleted_at && (
+          {/* A case is published as a whole, from its own page. */}
+          {!row.deleted_at && !row.caseStudy && (
             <form action={publishAction}>
               <input type="hidden" name="id" value={row.id} />
               <input
