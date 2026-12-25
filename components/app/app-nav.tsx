@@ -5,6 +5,7 @@ import {
   BookOpen,
   BookMarked,
   Building2,
+  CircleHelp,
   ClipboardList,
   FilePlus2,
   History,
@@ -31,6 +32,7 @@ const NAV_ITEMS: readonly SideNavItem[] = [
   { href: "/tests", label: "History", icon: History },
   { href: "/cme", label: "CME", icon: BookOpen },
   { href: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+  { href: "/how-to", label: "How-to guides", icon: CircleHelp },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];
 

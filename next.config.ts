@@ -16,6 +16,12 @@ const isLocalSupabase = ["127.0.0.1", "localhost", "::1"].includes(
 );
 
 const nextConfig: NextConfig = {
+  // The how-to guides' screenshots are read from disk at request time (they
+  // are kept out of public/), so the deployed function has to carry them.
+  outputFileTracingIncludes: {
+    "/api/guide/images/*": ["./content/guide/**/*"],
+  },
+
   // The learner course section was rebranded to CME and moved from /courses
   // to /cme. Permanent redirects keep old bookmarks, dashboard links shared
   // between learners and anything already indexed working.
