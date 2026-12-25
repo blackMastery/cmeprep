@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { QuestionType } from "@/lib/supabase/types";
 import type { NgnContent, SlotMap } from "@/lib/ngn-core";
 import { loadNgnItems } from "@/lib/ngn";
+import type { Points } from "@/lib/credit-core";
 import type { NgnItem } from "@/lib/scoring";
 import { openReportsFor } from "@/lib/question-reports";
 
@@ -31,6 +32,8 @@ export type BookmarkRow = {
   lastAttempt: {
     answeredAt: string;
     isCorrect: boolean;
+    /** Null = scored all-or-nothing. */
+    points: Points | null;
     selectedOptionIds: string[];
     /** NGN only. */
     response: SlotMap | null;
@@ -117,7 +120,7 @@ export async function getBookmarksPage(
     supabase
       .from("attempts")
       .select(
-        "question_id, test_id, selected_option_ids, response, is_correct, answered_at"
+        "question_id, test_id, selected_option_ids, response, is_correct, points_earned, points_possible, answered_at"
       )
       .eq("user_id", userId)
       .in("question_id", questionIds)
@@ -139,6 +142,10 @@ export async function getBookmarksPage(
       latestAttempt.set(a.question_id, {
         answeredAt: a.answered_at,
         isCorrect: a.is_correct,
+        points:
+          a.points_earned === null || a.points_possible === null
+            ? null
+            : { earned: a.points_earned, possible: a.points_possible },
         selectedOptionIds: (a.selected_option_ids ?? []) as string[],
         response: a.response,
         testId: a.test_id,
@@ -220,6 +227,7 @@ export async function getBookmarksPage(
       lastAttempt: attempt && {
         answeredAt: attempt.answeredAt,
         isCorrect: attempt.isCorrect,
+        points: attempt.points,
         selectedOptionIds: attempt.selectedOptionIds,
         response: attempt.response,
       },

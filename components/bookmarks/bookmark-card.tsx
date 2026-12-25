@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Check, ChevronDown, X } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import {
   removeBookmark,
   type BookmarkFormState,
@@ -12,6 +12,7 @@ import { questionImageUrl } from "@/lib/storage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { OutcomeBadge } from "@/components/test/outcome-badge";
 import { AnswerOption, type AnswerState } from "@/components/test/answer-option";
 import { NgnQuestion } from "@/components/test/ngn/ngn-question";
 import { QuestionImage } from "@/components/test/question-image";
@@ -70,25 +71,20 @@ export function BookmarkCard({ row }: { row: BookmarkRow }) {
           {expanded ? row.stem : excerpt}
         </p>
 
-        <p className="text-xs text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {row.lastAttempt ? (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="flex flex-wrap items-center gap-1.5">
               Last attempted{" "}
               {dateFormatter.format(new Date(row.lastAttempt.answeredAt))} —
-              {row.lastAttempt.isCorrect ? (
-                <span className="inline-flex items-center gap-1 font-medium text-success">
-                  <Check className="size-3.5" strokeWidth={3} /> correct
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 font-medium text-destructive">
-                  <X className="size-3.5" strokeWidth={3} /> incorrect
-                </span>
-              )}
+              <OutcomeBadge
+                isCorrect={row.lastAttempt.isCorrect}
+                points={row.lastAttempt.points}
+              />
             </span>
           ) : (
             "Not attempted yet — answer it in a test to unlock the answer here."
           )}
-        </p>
+        </div>
 
         {expanded && row.detail && (
           <ExpandedDetail row={row} detail={row.detail} />
