@@ -15,7 +15,7 @@ import type { Points } from "@/lib/credit-core";
 import { responseIssue, type NgnContent, type SlotMap } from "@/lib/ngn-core";
 import { loadNgnContent, loadNgnItems } from "@/lib/ngn";
 import { loadCaseCharts } from "@/lib/cases";
-import type { CaseRef, ChartPanel } from "@/lib/nclex-core";
+import { caseRefs, type CaseRef, type ChartPanel } from "@/lib/nclex-core";
 import {
   correctOptionsInTest,
   gradeNgn,
@@ -116,7 +116,6 @@ type QuestionRow = {
   /** Server-side only — feeds the translation hash, never the client. */
   explanation: string;
   case_id: string | null;
-  case_position: number | null;
   subjects: { name: string } | null;
 };
 
@@ -178,7 +177,7 @@ export async function getTakeState(
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, case_id, case_position, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
         )
         .in("id", questionIds),
       // Retired options included: the frozen option_order may still name
@@ -228,6 +227,13 @@ export async function getTakeState(
       ),
     ]);
 
+  const caseByQuestion = caseRefs(
+    links.map((l) => ({
+      questionId: l.question_id,
+      caseId: questionById.get(l.question_id)?.case_id ?? null,
+    }))
+  );
+
   const take: TakeQuestion[] = links.flatMap((link) => {
     const q = questionById.get(link.question_id);
     if (!q) return [];
@@ -257,10 +263,7 @@ export async function getTakeState(
           reveal?.selectedOptionIds ?? answer?.selected_option_ids ?? [],
         ngn: ngnByQuestion.get(link.question_id) ?? null,
         response: reveal?.response ?? answer?.response ?? null,
-        case:
-          q.case_id !== null && q.case_position !== null
-            ? { id: q.case_id, position: q.case_position }
-            : null,
+        case: caseByQuestion.get(q.id) ?? null,
         translatable: isTranslatable(q),
         answerText: osceReveal?.answerText ?? answer?.answer_text ?? null,
         flagged: answer?.flagged ?? false,
@@ -496,6 +499,11 @@ async function loadRevealData(
     // options all-green, and disagrees with the healed final score.
     const attempt = attemptByQuestion.get(questionId);
     const ngnItem = ngnItems.get(questionId);
+    if (!attempt && !ngnItem && typeById.get(questionId) === "ngn") {
+      // Unreadable (logged by the loader): there is no verdict to show, and
+      // the option rules below would make one up.
+      continue;
+    }
     const graded = attempt
       ? { isCorrect: attempt.is_correct, points: attemptPoints(attempt) }
       : ngnItem
@@ -658,8 +666,9 @@ export async function finalizeTest(
       .in("question_id", questionIds)
       .eq("is_correct", true),
     admin.from("questions").select("id, type").in("id", questionIds),
-    // The versions this paper was dealt; throws rather than grade without
-    // the key, like the two reads above.
+    // The versions this paper was dealt. Throws on a failed read, like the
+    // two above. An item that loads but can't be read is left out of the
+    // score instead (scoreTest): throwing would block the submit for good.
     loadNgnItems(admin, links ?? []),
   ]);
   // Grading against a failed read would permanently record wrong verdicts.

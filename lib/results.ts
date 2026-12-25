@@ -9,7 +9,7 @@ import { isTranslatable, type TranslationSource } from "@/lib/translation-core";
 import { isAnswered, type NgnContent, type SlotMap } from "@/lib/ngn-core";
 import { loadNgnItems } from "@/lib/ngn";
 import { loadCaseCharts, type CaseChart } from "@/lib/cases";
-import type { CaseRef } from "@/lib/nclex-core";
+import { caseRefs, type CaseRef } from "@/lib/nclex-core";
 import type { Points } from "@/lib/credit-core";
 import { creditOf, meanCredit } from "@/lib/scoring";
 import { attemptPoints } from "@/lib/tests";
@@ -46,6 +46,9 @@ export type ReviewQuestion = {
   /** Partial credit; null when the answer was scored all-or-nothing. */
   points: Points | null;
   answered: boolean;
+  /** False when the question could not be graded and was left out of the
+   * score (see scoreTest). */
+  scored: boolean;
   /**
    * Private-bank content the viewer may no longer read (SPEC §4): they left
    * the org (or it lapsed), so stem/options/explanation are withheld while
@@ -73,7 +76,9 @@ export type TestResults = {
   charts: Record<string, CaseChart>;
   breakdown: SubjectBreakdown[];
   correct: number;
+  /** Questions the score covers. */
   total: number;
+  unscored: number;
   answered: number;
   durationSec: number;
 };
@@ -86,7 +91,6 @@ type QuestionRow = {
   image_path: string | null;
   explanation: string;
   case_id: string | null;
-  case_position: number | null;
   subjects: { name: string } | null;
 };
 
@@ -165,7 +169,7 @@ export async function getTestResults(
       admin
         .from("questions")
         .select(
-          "id, stem, type, difficulty, image_path, explanation, case_id, case_position, subjects(name)"
+          "id, stem, type, difficulty, image_path, explanation, case_id, subjects(name)"
         )
         .in("id", questionIds.length > 0 ? questionIds : [""]),
       // position/deleted_at feed the translation hash's live option set.
@@ -238,6 +242,13 @@ export async function getTestResults(
     (attempts ?? []).map((a) => [a.question_id, a])
   );
 
+  const caseByQuestion = caseRefs(
+    (links ?? []).map((l) => ({
+      questionId: l.question_id,
+      caseId: questionById.get(l.question_id)?.case_id ?? null,
+    }))
+  );
+
   const reviewQuestions: ReviewQuestion[] = (links ?? []).flatMap((link) => {
     const q = questionById.get(link.question_id);
     if (!q) return [];
@@ -276,10 +287,7 @@ export async function getTestResults(
                 response: attempt?.response ?? null,
               }
             : null,
-        case:
-          q.case_id !== null && q.case_position !== null
-            ? { id: q.case_id, position: q.case_position }
-            : null,
+        case: caseByQuestion.get(q.id) ?? null,
         translatable: isTranslatable(q),
         answerText: withheld ? null : (attempt?.answer_text ?? null),
         modelAnswer: withheld ? null : (modelAnswerById.get(q.id) ?? null),
@@ -292,6 +300,9 @@ export async function getTestResults(
           q.type === "osce"
             ? attempt !== undefined
             : isAnswered(q, { selected, response: attempt?.response }),
+        // Finalize records every question of an exam paper, blanks included,
+        // except the ones it could not grade.
+        scored: !(q.type === "ngn" && test.mode === "exam" && !attempt),
         withheld,
         // The org's translation leaves with the member, like its stem.
         translation: withheld ? null : translated,
@@ -315,7 +326,7 @@ export async function getTestResults(
   const tutorScoring = test.mode !== "exam";
   const bySubject = new Map<string, ReviewQuestion[]>();
   for (const q of reviewQuestions) {
-    if (tutorScoring && !q.answered) continue;
+    if (!q.scored || (tutorScoring && !q.answered)) continue;
     const list = bySubject.get(q.subjectName) ?? [];
     list.push(q);
     bySubject.set(q.subjectName, list);
@@ -349,7 +360,8 @@ export async function getTestResults(
     charts: Object.fromEntries(charts),
     breakdown,
     correct: reviewQuestions.filter((q) => q.isCorrect).length,
-    total: reviewQuestions.length,
+    total: reviewQuestions.filter((q) => q.scored).length,
+    unscored: reviewQuestions.filter((q) => !q.scored).length,
     answered: reviewQuestions.filter((q) => q.answered).length,
     durationSec,
   };

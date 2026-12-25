@@ -258,7 +258,8 @@ export async function getOrCreateCurrentWeek(
     subjectName: s.subject_name,
     // MCQ-only: plan sessions launch as exam/tutor, which deal no OSCE
     // stations — sizing goals against the inclusive count would freeze in
-    // focus sessions that can never reach their completion threshold.
+    // focus sessions that can never reach their completion threshold. Case
+    // study questions are left out too: they are only dealt six at a time.
     questionCount: s.mcq_question_count,
     attempts: accuracyBySubject.get(s.subject_id)?.attempts ?? 0,
     accuracyPct: accuracyBySubject.get(s.subject_id)?.accuracyPct ?? null,

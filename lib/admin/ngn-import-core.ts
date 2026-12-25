@@ -324,8 +324,19 @@ function parseHighlight(f: Fields): Parsed {
   const phrases = withIds("p", lines.flatMap((l) => l.choices));
   const correct = matchList(f.correct, phrases);
 
+  // The chart is marked up as [[phrase]] and [[*correct phrase]] below, and
+  // again in the editor, so text that looks like a mark would change the key.
+  if (/\[\[|\]\]/.test(f.exhibit)) {
+    fail("The chart can't contain [[ or ]], which mark the phrases to highlight.");
+  }
   const problems: string[] = [];
   const spans = phrases.flatMap((phrase) => {
+    if (phrase.label.startsWith("*")) {
+      problems.push(
+        `"${phrase.label}" starts with *, which marks a correct answer. Leave the * out of the phrase.`
+      );
+      return [];
+    }
     const words = phrase.label.split(/\s+/).map(escapeRegExp).join("\\s+");
     // Not inside a longer word or number: "HR 9" is not in "HR 92".
     const hits = [

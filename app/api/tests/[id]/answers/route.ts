@@ -69,7 +69,9 @@ export async function PATCH(
 
   // NGN responses are checked against the item as dealt, so an over-picked
   // slot is refused here rather than scored as blank at the end. The item is
-  // only read when the batch holds one.
+  // only read when the batch holds one. One refused answer never costs the
+  // others: the client resends the whole batch until it is accepted, so
+  // refusing it all would stop every later answer from being saved.
   const answered = new Map(accepted.map((a) => [a.questionId, a.response]));
   const ngnLinks = (links ?? []).filter(
     (l) => l.ngn_version !== null && answered.has(l.question_id)
@@ -84,17 +86,22 @@ export async function PATCH(
     console.error("autosave could not load NGN items", error);
     return NextResponse.json({ error: "Could not save" }, { status: 500 });
   }
+  const refused = new Set<string>();
   for (const { question_id } of ngnLinks) {
     const response = answered.get(question_id);
     if (!response) continue;
     const content = contents.get(question_id);
-    if (!content || responseIssue(content, response) !== null) {
-      return NextResponse.json({ error: "Invalid answer" }, { status: 400 });
+    // An unreadable item (logged by the loader) can't be checked, so its
+    // response is kept as sent; grading checks it again.
+    if (content && responseIssue(content, response) !== null) {
+      refused.add(question_id);
     }
   }
   const isNgn = new Set(ngnLinks.map((l) => l.question_id));
 
-  const rows = accepted.map((a) => ({
+  const rows = accepted
+    .filter((a) => !refused.has(a.questionId))
+    .map((a) => ({
       test_id: id,
       question_id: a.questionId,
       selected_option_ids: isNgn.has(a.questionId) ? [] : a.selectedOptionIds,
@@ -109,16 +116,26 @@ export async function PATCH(
       updated_at: new Date().toISOString(),
     }));
 
-  if (rows.length === 0) {
-    return NextResponse.json({ saved: 0 });
+  if (rows.length > 0) {
+    const { error } = await admin
+      .from("test_answers")
+      .upsert(rows, { onConflict: "test_id,question_id" });
+
+    if (error) {
+      return NextResponse.json({ error: "Could not save" }, { status: 500 });
+    }
   }
 
-  const { error } = await admin
-    .from("test_answers")
-    .upsert(rows, { onConflict: "test_id,question_id" });
-
-  if (error) {
-    return NextResponse.json({ error: "Could not save" }, { status: 500 });
+  // Reported only once the rest are safe, so the student still sees that
+  // something was not saved.
+  if (refused.size > 0) {
+    return NextResponse.json(
+      { error: "Invalid answer", saved: rows.length },
+      { status: 400 }
+    );
+  }
+  if (rows.length === 0) {
+    return NextResponse.json({ saved: 0 });
   }
 
   return NextResponse.json({ saved: rows.length, at: new Date().toISOString() });

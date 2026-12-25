@@ -177,18 +177,19 @@ export async function POST(request: Request) {
     if (!goal) {
       return NextResponse.json({ error: "Unknown plan goal" }, { status: 404 });
     }
-    // Mocks span every subject of the exam that has published questions —
-    // MCQ-only, since plan sessions launch as exam/tutor and the candidates
-    // query below excludes OSCE stations.
+    // Mocks span every subject of the exam that has published questions. The
+    // full count, not mcq_question_count: that leaves case studies out, and a
+    // subject holding only those still has something to deal. A subject with
+    // only OSCE stations adds nothing, as the candidates query skips them.
     const { data: roster } = await admin
       .from("exam_subject_counts")
-      .select("subject_id, mcq_question_count")
+      .select("subject_id, question_count")
       .eq("exam_id", week.exam_id);
     const prescription = prescriptionForGoal(
       goal,
       week.exam_id,
       (roster ?? [])
-        .filter((s) => s.mcq_question_count > 0)
+        .filter((s) => s.question_count > 0)
         .map((s) => s.subject_id)
     );
     if (prescription === "not_launchable") {

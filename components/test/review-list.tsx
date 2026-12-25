@@ -33,6 +33,9 @@ import { ReportQuestionDialog } from "@/components/report-question";
 
 const LETTERS = "ABCDEFGH".split("");
 
+/** Anything short of full credit, except what was never scored. */
+const isWrong = (q: ReviewQuestion) => q.scored && !q.isCorrect;
+
 export function ReviewList({
   questions,
   charts = {},
@@ -81,11 +84,11 @@ export function ReviewList({
   }, []);
 
   const visible = useMemo(
-    () => (wrongOnly ? questions.filter((q) => !q.isCorrect) : questions),
+    () => (wrongOnly ? questions.filter(isWrong) : questions),
     [questions, wrongOnly]
   );
 
-  const wrongCount = questions.filter((q) => !q.isCorrect).length;
+  const wrongCount = questions.filter(isWrong).length;
   const hasPartial = questions.some((q) => answerOutcome(q) === "partial");
   // The one-time notice renders on the first card showing a translation,
   // not on every card.

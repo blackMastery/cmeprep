@@ -21,6 +21,7 @@ import { questionImageUrl } from "@/lib/storage";
 type EmbeddedRow = {
   id: string;
   type: QuestionType;
+  case_id: string | null;
   difficulty: Difficulty;
   stem: string;
   explanation: string;
@@ -50,7 +51,7 @@ export class ExportTooLargeError extends Error {
  */
 export async function fetchQuestionsForExport(
   filters: QuestionListFilters
-): Promise<{ questions: ExportableQuestion[]; skippedNgn: number }> {
+): Promise<{ questions: ExportableQuestion[]; skipped: number }> {
   const admin = createAdminClient();
   const effective: QuestionListFilters = { ...filters, includeDeleted: false };
 
@@ -70,7 +71,7 @@ export async function fetchQuestionsForExport(
       admin
         .from("questions")
         .select(
-          "id, type, difficulty, stem, explanation, image_path, created_at, " +
+          "id, type, case_id, difficulty, stem, explanation, image_path, created_at, " +
             QUESTION_TAXONOMY_EMBED
         )
         .order("id")
@@ -129,7 +130,7 @@ export async function fetchQuestionsForExport(
       modelAnswer: modelAnswers.get(r.id) ?? null,
     }))
   );
-  return { questions, skippedNgn: matched.length - rows.length };
+  return { questions, skipped: matched.length - rows.length };
 }
 
 /**
@@ -139,7 +140,7 @@ export async function fetchQuestionsForExport(
  */
 export async function buildExportBuffer(
   questions: ExportableQuestion[],
-  skippedNgn = 0
+  skipped = 0
 ): Promise<ArrayBuffer> {
   const ExcelJS = (await import("exceljs")).default;
   const workbook = new ExcelJS.Workbook();
@@ -190,10 +191,10 @@ export async function buildExportBuffer(
 
   // A second sheet, because the importer reads only the first: the note can't
   // come back as a question.
-  if (skippedNgn > 0) {
+  if (skipped > 0) {
     const notes = workbook.addWorksheet("Not exported");
     notes.getColumn(1).width = 100;
-    notes.addRow([skippedNote(skippedNgn)]);
+    notes.addRow([skippedNote(skipped)]);
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

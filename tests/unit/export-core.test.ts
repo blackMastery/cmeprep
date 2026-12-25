@@ -242,11 +242,16 @@ describe("question filters", () => {
   });
 });
 
-describe("NGN questions", () => {
+describe("NGN and case study questions", () => {
   it("are left out, and the count says so", () => {
-    const rows = [{ type: "mcq_single" as const }, { type: "ngn" as const }];
-    expect(rows.filter(isExportable)).toEqual([{ type: "mcq_single" }]);
-    expect(skippedNote(1)).toMatch(/^1 NGN question matched/);
-    expect(skippedNote(4)).toMatch(/^4 NGN questions matched/);
+    const plain = { type: "mcq_single" as const, case_id: null };
+    const rows = [
+      plain,
+      { type: "ngn" as const, case_id: null },
+      { type: "mcq_single" as const, case_id: "c1" },
+    ];
+    expect(rows.filter(isExportable)).toEqual([plain]);
+    expect(skippedNote(1)).toMatch(/^1 question matched but is not/);
+    expect(skippedNote(4)).toMatch(/^4 questions matched but are not/);
   });
 });

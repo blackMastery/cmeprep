@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   CASE_SIZE,
   caseQuota,
+  caseRefs,
   dealableCases,
   dealPaper,
   groupByCase,
@@ -116,6 +117,22 @@ describe("dealPaper", () => {
     expect(deal(5, 3, 0)).toHaveLength(6);
     expect(deal(5, 3, 2)).toHaveLength(2);
     expect(deal(5, 0, 0)).toEqual([]);
+  });
+});
+
+describe("caseRefs", () => {
+  it("numbers each case by its order in the paper, skipping other questions", () => {
+    const refs = caseRefs([
+      { questionId: "x", caseId: null },
+      { questionId: "b", caseId: "c1" },
+      { questionId: "a", caseId: "c1" },
+      { questionId: "z", caseId: "c2" },
+    ]);
+    expect([...refs]).toEqual([
+      ["b", { id: "c1", position: 1 }],
+      ["a", { id: "c1", position: 2 }],
+      ["z", { id: "c2", position: 1 }],
+    ]);
   });
 });
 

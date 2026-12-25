@@ -8,6 +8,7 @@ const TONE: Record<AnswerOutcome, string> = {
   partial: "bg-sun/25 text-foreground",
   incorrect: "bg-destructive/10 text-destructive",
   unanswered: "bg-destructive/10 text-destructive",
+  unscored: "bg-secondary text-muted-foreground",
 };
 
 /** The graded verdict pill. Icon and words carry it, never colour alone. */
@@ -15,11 +16,16 @@ export function OutcomeBadge(props: {
   isCorrect: boolean;
   points?: Points | null;
   answered?: boolean;
+  scored?: boolean;
 }) {
   const outcome = answerOutcome(props);
-  const Icon = { correct: Check, partial: Minus, incorrect: X, unanswered: X }[
-    outcome
-  ];
+  const Icon = {
+    correct: Check,
+    partial: Minus,
+    incorrect: X,
+    unanswered: X,
+    unscored: Minus,
+  }[outcome];
 
   return (
     <span
@@ -34,6 +40,7 @@ export function OutcomeBadge(props: {
         `Partly correct · ${props.points!.earned}/${props.points!.possible}`}
       {outcome === "incorrect" && "Incorrect"}
       {outcome === "unanswered" && "Not answered"}
+      {outcome === "unscored" && "Not scored"}
     </span>
   );
 }

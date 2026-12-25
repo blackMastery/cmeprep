@@ -138,10 +138,12 @@ gate. A response and a key are both a `SlotMap` (slot id → choice ids).
 `loadNgnItems` (with keys) only for grading, revealed tutor questions and
 finished papers. Validate a response before scoring it: an over-picked slot
 would earn full marks under `zero_one`. NGN always earns partial credit,
-whatever the scoring profile. Use `isAnswered()` instead of checking
-`selected.length`, which is always 0 for these. Case items
+whatever the scoring profile. An item that can't be read is left out of the
+score and shown as "Not scored", never graded as an option question. Use
+`isAnswered()` instead of checking `selected.length`, which is always 0 for
+these. Case items
 (`questions.case_id`) are never dealt individually. NGN and case items are
-not translatable (`isTranslatable`) and NGN is left out of the spreadsheet
+not translatable (`isTranslatable`) and both are left out of the spreadsheet
 export. The screens share `components/test/ngn/ngn-question.tsx`; pass it
 `review` (the key) only once the server has served it.
 
@@ -165,7 +167,9 @@ sharing a patient chart, in any exam. The rules are in `lib/nclex-core.ts`;
 `lib/cases.ts` loads. `POST /api/tests` deals a case whole and in order
 (`dealPaper`), with places reserved by `caseQuota`; one missing or unpublished
 item makes the whole case undealable. Anything else that picks questions must
-filter `case_id is null`. A panel shows from item `visible_from` on. The take
+filter `case_id is null`. An item's place in its case is counted from the
+paper (`caseRefs`), never read from `questions.case_position`, which an admin
+can reorder later. A panel shows from item `visible_from` on. The take
 payload carries every panel and the browser hides the later ones, so a panel
 must never state an answer; the case TITLE is left out until review because it
 can name the diagnosis. Past papers keep their chart after a case is

@@ -216,7 +216,7 @@ export function correctOptionsInTest(
 export type GradableQuestion = {
   questionId: string;
   correctOptionIds: readonly string[];
-  /** Only the 'nclex' profile reads it. */
+  /** Read by the 'nclex' profile, and to spot an NGN item without `ngn`. */
   type?: QuestionType;
   /** Present on NGN items, which are graded on this instead of options. */
   ngn?: NgnItem & { response: SlotMap | null };
@@ -227,7 +227,11 @@ export function scoreTest(
   answers: ReadonlyMap<string, readonly string[]>,
   profile: ScoringProfile = "standard"
 ): TestScore {
-  const scored: ScoredQuestion[] = questions.map((q) => {
+  // An NGN question without its item could not be read. Graded on options it
+  // would be recorded as wrong whatever the student answered, so it is left
+  // out: no verdict, and not part of the total.
+  const gradable = questions.filter((q) => q.type !== "ngn" || q.ngn);
+  const scored: ScoredQuestion[] = gradable.map((q) => {
     if (q.ngn) {
       const { isCorrect, points, response } = gradeNgn(q.ngn, q.ngn.response);
       return {

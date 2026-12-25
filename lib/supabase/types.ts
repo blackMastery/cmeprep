@@ -377,8 +377,8 @@ export type ExamSubjectCounts = {
   subject_name: string;
   /** All published questions, OSCE included — the coverage denominator. */
   question_count: number;
-  /** Excludes OSCE — what an exam/tutor launch can actually deal. Plan
-   * generation and mock rosters MUST size against this one. */
+  /** Excludes OSCE and case study questions — what an exam/tutor launch can
+   * deal one at a time. Plan generation MUST size against this one. */
   mcq_question_count: number;
 };
 

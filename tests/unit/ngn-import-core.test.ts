@@ -135,6 +135,21 @@ describe("item types", () => {
     expect(errors(one({ ...h, exhibit: "restlessness; warm and dry" }))).toContain("is not in the chart");
   });
 
+  it("never reads a * or [[ in the chart as a mark", () => {
+    const h = { ...TYPE_GUIDE[0], choices: "Findings available to highlight: restless | *warm and dry", correct: "restless" };
+    expect(errors(one({ ...h, exhibit: "restless; *warm and dry" }))).toContain("starts with *");
+    expect(errors(one({ ...h, choices: "Findings available to highlight: restless | warm and dry", exhibit: "restless; warm and dry; [[calm]]" })))
+      .toContain("can't contain [[");
+    // Brackets and stars around a phrase stay text, and the key is unchanged.
+    const a = one({ ...h, choices: "Findings available to highlight: restless | warm and dry", exhibit: "[restless]; *warm and dry" });
+    expect(errors(a)).toBe("");
+    const item = a.standalone[0];
+    expect(item.type === "ngn" && item.ngn.key).toEqual({ text: ["h1"] });
+    expect(item.type === "ngn" && item.ngn.content).toMatchObject({
+      blocks: [{ segments: [{ text: "[" }, { text: "restless", id: "h1" }, { text: "]; *" }, { text: "warm and dry", id: "h2" }] }],
+    });
+  });
+
   it("refuses a type it doesn't know", () => {
     expect(errors(one({ itemType: "Essay" }))).toContain('Item type "Essay" isn\'t recognised');
   });

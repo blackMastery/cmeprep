@@ -471,6 +471,19 @@ describe("NGN items", () => {
     });
   });
 
+  it.each([scoreTest, scoreTutorTest])("leaves an unreadable item out of the score", (score) => {
+    const result = score(
+      [
+        { questionId: "n1", type: "ngn", correctOptionIds: [] },
+        { questionId: "q1", type: "mcq_single", correctOptionIds: ["a"] },
+      ],
+      new Map([["n1", []], ["q1", ["a"]]])
+    );
+    expect(result).toMatchObject({ total: 1, correct: 1, percentage: 100 });
+    // No row for it either: an attempt would record a verdict for good.
+    expect(result.questions.map((q) => q.questionId)).toEqual(["q1"]);
+  });
+
   it("scores an over-picked response as blank and says why", () => {
     const graded = gradeNgn(matrix, { r1: ["c1", "c2"], r2: ["c1", "c2"] });
     expect(graded).toMatchObject({

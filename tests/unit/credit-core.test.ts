@@ -16,6 +16,10 @@ describe("answerOutcome", () => {
     ]);
   });
 
+  it("doesn't call an unscored question wrong", () => {
+    expect(answerOutcome({ isCorrect: false, answered: false, scored: false })).toBe("unscored");
+  });
+
   it("never calls an all-or-nothing answer partly correct", () => {
     expect(answerOutcome({ isCorrect: false, points: null })).toBe("incorrect");
     expect(answerOutcome({ isCorrect: false })).toBe("incorrect");
@@ -29,6 +33,7 @@ describe("outcomeCounts", () => {
       partial: 2,
       incorrect: 1,
       unanswered: 1,
+      unscored: 0,
     });
   });
 });

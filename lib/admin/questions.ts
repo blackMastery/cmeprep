@@ -218,7 +218,14 @@ export type QuestionForEdit = {
   ngn: NgnVersionRow | null;
   usageCount: number;
   /** Set on case items. Its publish state is the case's, not its own. */
-  caseStudy: (CaseLink & { title: string; examId: string; deleted: boolean }) | null;
+  caseStudy:
+    | (CaseLink & {
+        title: string;
+        examId: string;
+        isPublished: boolean;
+        deleted: boolean;
+      })
+    | null;
 };
 
 export async function getQuestionForEdit(
@@ -253,7 +260,7 @@ export async function getQuestionForEdit(
       question.case_id
         ? admin
             .from("case_studies")
-            .select("id, ref, title, exam_id, deleted_at")
+            .select("id, ref, title, exam_id, is_published, deleted_at")
             .eq("id", question.case_id)
             .single()
         : Promise.resolve({ data: null }),
@@ -286,6 +293,7 @@ export async function getQuestionForEdit(
             ref: parent.ref,
             title: parent.title,
             examId: parent.exam_id,
+            isPublished: parent.is_published,
             position: question.case_position,
             deleted: parent.deleted_at !== null,
           }

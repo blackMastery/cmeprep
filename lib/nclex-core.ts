@@ -113,6 +113,27 @@ export type ChartPanel = {
 export type CaseRef = { id: string; position: number };
 
 /**
+ * Each case question's place in its case, by question id. `paper` is in paper
+ * order. Counted from the paper rather than read from
+ * `questions.case_position`: a case is always dealt whole and in order, and an
+ * admin can reorder it later, which must not relabel a paper already dealt or
+ * open its chart panels early.
+ */
+export function caseRefs(
+  paper: readonly { questionId: string; caseId: string | null }[]
+): Map<string, CaseRef> {
+  const seen = new Map<string, number>();
+  const refs = new Map<string, CaseRef>();
+  for (const { questionId, caseId } of paper) {
+    if (caseId === null) continue;
+    const position = (seen.get(caseId) ?? 0) + 1;
+    seen.set(caseId, position);
+    refs.set(questionId, { id: caseId, position });
+  }
+  return refs;
+}
+
+/**
  * The panels on show at an item. A later panel can give away an earlier
  * answer ("blood cultures were obtained"), so it stays hidden until then.
  */

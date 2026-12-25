@@ -134,6 +134,14 @@ export default async function ResultsPage(
             {formatDuration(results.durationSec)} taken
           </p>
         )}
+        {results.unscored > 0 && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            {results.unscored === 1
+              ? "1 question could not be scored and doesn't count"
+              : `${results.unscored} questions could not be scored and don't count`}{" "}
+            toward your result.
+          </p>
+        )}
       </div>
 
       <EcgDivider className="my-8" />

@@ -63,7 +63,8 @@ export function parseHighlightMarkup(
     .filter((block) => block !== "")
     .map((block) => ({
       segments: block
-        .split(/(\[\[[\s\S]*?\]\])/)
+        // A bracket right before a mark is text: "[[[*a]]" is "[" then "*a".
+        .split(/(\[\[(?!\[)[\s\S]*?\]\])/)
         .filter((piece) => piece !== "")
         .map((piece) => {
           const mark = /^\[\[(\*?)([\s\S]*)\]\]$/.exec(piece);

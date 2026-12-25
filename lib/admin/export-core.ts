@@ -33,20 +33,24 @@ export const EXPORT_ID_BATCH = 150;
 
 export const EXPORT_SHEET_NAME = "Questions";
 
-/** NGN items don't fit the template's option columns, so they never reach the
- * mapper; the workbook says how many were left out (skippedNote). */
+/** NGN items don't fit the template's option columns, and a case study
+ * question means nothing without its chart, which has no column either. They
+ * never reach the mapper; the workbook says how many were left out
+ * (skippedNote). */
 export type ExportableType = Exclude<QuestionType, "ngn">;
 
-export function isExportable<T extends { type: QuestionType }>(
+export function isExportable<T extends { type: QuestionType; case_id: string | null }>(
   row: T
 ): row is T & { type: ExportableType } {
-  return row.type !== "ngn";
+  return row.type !== "ngn" && row.case_id === null;
 }
 
 export function skippedNote(count: number): string {
-  return count === 1
-    ? "1 NGN question matched but is not in this file: NGN formats can't be exported to this sheet."
-    : `${count} NGN questions matched but are not in this file: NGN formats can't be exported to this sheet.`;
+  const matched =
+    count === 1
+      ? "1 question matched but is not in this file"
+      : `${count} questions matched but are not in this file`;
+  return `${matched}: case study and interactive (NGN) questions can't be exported to this sheet.`;
 }
 
 /** What the server hands the mapper — joined taxonomy names, live options, OSCE key. */

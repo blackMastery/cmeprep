@@ -310,8 +310,10 @@ export async function saveQuestion(
     return { error: "Choose a subject in the case study's exam." };
   }
 
-  // A case's items are published with it, so this form leaves that alone.
-  const publish = caseStudy ? current.question.is_published : input.isPublished;
+  // A case's items are published with it. The case's own state, not the
+  // item's: a failed save leaves the item a draft (see the fence below), and
+  // reading that back would keep it one on every later save.
+  const publish = caseStudy ? caseStudy.isPublished : input.isPublished;
 
   const before = current.ngn ? storedItem(current.ngn) : null;
   if (input.type === "ngn" && !item && publish) {
