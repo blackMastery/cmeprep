@@ -35,7 +35,9 @@ export function SubmitDialog({
       <DialogTrigger asChild>
         <Button
           size="lg"
-          className={cn(fullWidth ? "w-full" : "ml-auto")}
+          // shrink: buttons don't by default, so beside "Previous" in the
+          // phone bar a full-width one ran off the screen.
+          className={cn(fullWidth ? "w-full min-w-0 shrink" : "ml-auto")}
           disabled={submitting}
         >
           Submit test
