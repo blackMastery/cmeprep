@@ -12,9 +12,11 @@ import {
   NGN_FORMAT_LABEL,
   NGN_FORMATS,
   picksIn,
+  ROUND_TO_LABEL,
   type NgnChoice,
   type NgnContentOf,
   type NgnFormat,
+  type RoundTo,
   type SlotMap,
 } from "@/lib/ngn-core";
 import { FormMessage } from "@/components/auth/form-parts";
@@ -42,6 +44,7 @@ const HELP: Record<NgnFormat, string> = {
   dragdrop: "The student drags choices into the blanks of a sentence.",
   grouped: "The student selects all that apply in each group.",
   bowtie: "The student chooses 1 condition, 2 actions and 2 parameters.",
+  numeric: "The student works out a number and types it.",
 };
 
 const SELECT =
@@ -130,6 +133,8 @@ export function NgnFields({
 function FormatFields({ item, update }: { item: AuthoredItem; update: Update }) {
   const { content, key } = item;
   switch (content.format) {
+    case "numeric":
+      return <NumericFields content={content} answers={key} update={update} />;
     case "highlight":
       return <HighlightFields content={content} answers={key} update={update} />;
     case "matrix":
@@ -563,6 +568,71 @@ function GroupedFields({ content, answers, update }: FieldsProps<"grouped">) {
         <Plus data-icon="inline-start" />
         Add group
       </Button>
+    </div>
+  );
+}
+
+function NumericFields({ content, answers, update }: FieldsProps<"numeric">) {
+  // An empty box means "not given", which the key says by leaving it out.
+  const setAnswer = (slot: string, text: string) => {
+    const rest = withoutSlot(answers, slot);
+    update({ key: text.trim() === "" ? rest : { ...rest, [slot]: [text.trim()] } });
+  };
+  const number = (slot: string, label: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={`ngn-${slot}`}>{label}</Label>
+      <Input
+        id={`ngn-${slot}`}
+        inputMode="decimal"
+        autoComplete="off"
+        maxLength={12}
+        value={picksIn(answers, slot)[0] ?? ""}
+        onChange={(e) => setAnswer(slot, e.target.value)}
+        className="h-9"
+      />
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="ngnUnit">Unit</Label>
+          <Input
+            id="ngnUnit"
+            value={content.unit}
+            maxLength={40}
+            placeholder="mL/hr"
+            onChange={(e) => update({ content: { ...content, unit: e.target.value } })}
+            className="h-9"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ngnRoundTo">Round to the nearest</Label>
+          <select
+            id="ngnRoundTo"
+            value={content.roundTo}
+            onChange={(e) =>
+              update({ content: { ...content, roundTo: e.target.value as RoundTo } })
+            }
+            className={`${SELECT} w-full`}
+          >
+            {Object.entries(ROUND_TO_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {number("value", "Correct answer")}
+        {number("min", "Accept from (optional)")}
+        {number("max", "Accept to (optional)")}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Only the exact answer is right unless you give a range. 0.5, .5 and 0.50
+        count as the same.
+      </p>
     </div>
   );
 }

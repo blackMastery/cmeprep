@@ -12,6 +12,7 @@
 import type { Points } from "@/lib/credit-core";
 import {
   hasResponse,
+  numericMatches,
   picksIn,
   responseIssue,
   type NgnContent,
@@ -55,6 +56,12 @@ export function scoreItem(
     possible += item.key[slot].length;
   }
   return { earned, possible };
+}
+
+/** A typed number: right or wrong, 1 point. An answer not rounded as asked is
+ * wrong unless the key's range allows it. */
+export function scoreNumeric(key: SlotMap, raw: string | undefined): Points {
+  return { earned: numericMatches(key, raw) ? 1 : 0, possible: 1 };
 }
 
 /** Mean credit per question, 0–1: every question weighs the same, however
@@ -136,7 +143,10 @@ export function gradeNgn(
 } {
   const issue = response ? responseIssue(item.content, response) : null;
   const usable = issue === null && hasResponse(response) ? response : null;
-  const points = scoreItem(item, usable ?? {});
+  const points =
+    item.content.format === "numeric"
+      ? scoreNumeric(item.key, picksIn(usable, "answer")[0])
+      : scoreItem(item, usable ?? {});
   return {
     isCorrect: points.earned === points.possible,
     points,

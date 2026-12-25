@@ -46,6 +46,9 @@ function Launcher() {
       data-host={hostKind ?? undefined}
       className={cn(
         "fixed right-5 z-40",
+        // On phones the test's calculator fills this corner; the launcher would
+        // cover its keys.
+        "max-sm:[body:has([data-calculator])_&]:hidden",
         // Safe-area padded so the home indicator never covers it.
         "bottom-[calc(--spacing(5)+env(safe-area-inset-bottom))]",
         // Above the tutor-mode runner's sticky footer on phones; that bar

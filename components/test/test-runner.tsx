@@ -32,6 +32,11 @@ import {
   translatedAttrs,
 } from "@/lib/translation-ui-core";
 import { QuestionPalette } from "@/components/test/question-palette";
+import {
+  Calculator,
+  CalculatorButton,
+  hasCalculator,
+} from "@/components/test/calculator";
 import { TestTimer } from "@/components/test/test-timer";
 import { SubmitDialog } from "@/components/test/submit-dialog";
 import { AutosaveIndicator } from "@/components/test/autosave-indicator";
@@ -92,6 +97,7 @@ export function TestRunner({
 
   const [submitting, setSubmitting] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
 
   // Per-question Translate: seeded from the page's cached translations, grown
   // by clicks. The clock keeps running while a translation is fetched — the
@@ -266,6 +272,7 @@ export function TestRunner({
   const shown = translation.translationFor(current.questionId);
   const stemAttrs = translatedAttrs(shown?.language ?? null);
   const chart = current.case ? (state.charts[current.case.id] ?? null) : null;
+  const calculatorShown = hasCalculator(test.scoring_profile, current);
   // A chart beside the question needs the extra width.
   const pageWidth = chart ? "max-w-7xl" : "max-w-5xl";
 
@@ -294,6 +301,13 @@ export function TestRunner({
                 expiresAt={test.expires_at}
                 serverNow={state.serverNow}
                 onExpire={handleExpire}
+              />
+            )}
+
+            {calculatorShown && (
+              <CalculatorButton
+                open={calculatorOpen}
+                onToggle={() => setCalculatorOpen((v) => !v)}
               />
             )}
 
@@ -484,37 +498,44 @@ export function TestRunner({
         </aside>
       </div>
 
-      {/* Mobile sticky footer nav — thumb reachable */}
-      <div className="sticky bottom-0 z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:hidden">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline-muted"
-            size="icon-lg"
-            onClick={() => go(index - 1)}
-            disabled={index === 0}
-            aria-label="Previous question"
-          >
-            <ChevronLeft />
-          </Button>
-
-          {index === questions.length - 1 ? (
-            <SubmitDialog
-              unanswered={unansweredCount}
-              total={questions.length}
-              submitting={submitting}
-              onConfirm={submit}
-              fullWidth
-            />
-          ) : (
+      {/* Bottom bar. On phones the calculator sits in it, above the buttons, so
+          the page can always scroll clear of both; from sm up it floats. */}
+      <div className="sticky bottom-0 z-30 sm:static">
+        {calculatorShown && calculatorOpen && (
+          <Calculator onClose={() => setCalculatorOpen(false)} />
+        )}
+        {/* Mobile nav — thumb reachable */}
+        <div className="border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:hidden">
+          <div className="flex items-center gap-2">
             <Button
-              size="lg"
-              className="flex-1"
-              onClick={() => go(index + 1)}
+              variant="outline-muted"
+              size="icon-lg"
+              onClick={() => go(index - 1)}
+              disabled={index === 0}
+              aria-label="Previous question"
             >
-              Next
-              <ChevronRight data-icon="inline-end" />
+              <ChevronLeft />
             </Button>
-          )}
+
+            {index === questions.length - 1 ? (
+              <SubmitDialog
+                unanswered={unansweredCount}
+                total={questions.length}
+                submitting={submitting}
+                onConfirm={submit}
+                fullWidth
+              />
+            ) : (
+              <Button
+                size="lg"
+                className="flex-1"
+                onClick={() => go(index + 1)}
+              >
+                Next
+                <ChevronRight data-icon="inline-end" />
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 

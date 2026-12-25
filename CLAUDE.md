@@ -126,7 +126,7 @@ verdict with `lib/credit-core.ts`.
 
 ### NGN items (Next Generation NCLEX)
 
-`questions.type = 'ngn'` covers six formats (`question_ngn.format`), in any
+`questions.type = 'ngn'` covers seven formats (`question_ngn.format`), in any
 exam. The item lives in `question_ngn` and its key in `question_ngn_keys`,
 both service-role only. **Versions are immutable**: an edit inserts version
 n+1, and `test_questions.ngn_version` pins the one a paper was dealt, so read
@@ -144,6 +144,19 @@ whatever the scoring profile. Use `isAnswered()` instead of checking
 not translatable (`isTranslatable`) and NGN is left out of the spreadsheet
 export. The screens share `components/test/ngn/ngn-question.tsx`; pass it
 `review` (the key) only once the server has served it.
+
+`numeric` (dosage calculation) is the odd one out: the response is
+`{ answer: ["12.5"] }`, the text as typed, and the key is
+`{ value, min?, max? }`, so it is never compared slot by slot
+(`scoreNumeric`). `parseNumericAnswer` refuses commas, units and letters and
+must never guess. The input keeps unreadable text to itself, because the
+server refuses the whole autosave batch over one bad response.
+
+The calculator (`components/test/calculator.tsx`, arithmetic in
+`lib/calculator-core.ts`) shows on every question of an `nclex` paper and on
+`numeric` questions anywhere. It is never modal, takes only its own keys while
+focused, and on phones sits inside the page's sticky bottom bar so nothing is
+hidden under it.
 
 ### Case studies
 

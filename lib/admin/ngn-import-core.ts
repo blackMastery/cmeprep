@@ -22,6 +22,9 @@ import {
   type NgnContent,
   type ScoringRule,
   type SlotMap,
+  parseNumericAnswer,
+  ROUND_TO,
+  type RoundTo,
 } from "@/lib/ngn-core";
 import { CASE_SIZE } from "@/lib/nclex-core";
 import { gradeNgn } from "@/lib/scoring";
@@ -54,7 +57,7 @@ export const NGN_COLUMNS = [
   { key: "exhibit", header: "Exhibit", width: 60, required: true, note: "The patient chart. In a case, repeat the earlier text exactly and add new text after it. Write tables as lines with | between cells." },
   { key: "stem", header: "Stem", width: 50, required: true, note: "Required. The question. For drop-down items include the sentence with [1], [2]; for drag-and-drop use ____ for each blank." },
   { key: "choices", header: "Answer choices", width: 50, required: true, note: "Required. See the Guide sheet." },
-  { key: "correct", header: "Correct answer(s)", width: 40, required: true, note: "Required. Copy the choices word for word." },
+  { key: "correct", header: "Correct answer(s)", width: 40, required: true, note: "Required. Copy the choices word for word. For a calculation, the number alone." },
   { key: "scoring", header: "Scoring", width: 30, required: false, note: "Optional. Shown beside the rule the app applies, so you can compare them." },
   { key: "rationale", header: "Rationale", width: 60, required: true, note: "Required. The explanation students see afterwards." },
 ] as const;
@@ -73,6 +76,8 @@ export const TYPE_GUIDE: readonly { itemType: string; exhibit: string; stem: str
   { itemType: "Extended multiple response", exhibit: "", stem: "Which actions should the nurse take? Select all that apply.", choices: "A. Stop the infusion\nB. Notify the provider\nC. Increase the rate", correct: "A,B" },
   { itemType: "Multiple response grouping", exhibit: "", stem: "For each body system, select the expected findings.", choices: "Respiratory: Crackles | Clear sounds\nCardiac: S3 gallop | Regular rhythm", correct: "Respiratory: Crackles. Cardiac: S3 gallop" },
   { itemType: "Bowtie", exhibit: "", stem: "Complete the diagram for this client.", choices: "Conditions: Opioid toxicity | Stroke\nActions: Give naloxone | Stop the infusion | Lie flat\nParameters: Respiratory rate | Sedation level | Blood glucose", correct: "Condition: Opioid toxicity. Actions: Give naloxone; Stop the infusion. Parameters: Respiratory rate; Sedation level" },
+  { itemType: "Calculation", exhibit: "", stem: "Give 1 L of 0.9% sodium chloride over 8 hours. How many mL per hour should the pump be set to?", choices: "Unit: mL/hr\nRound to: whole number", correct: "125" },
+  { itemType: "Calculation (accepted range)", exhibit: "", stem: "The client weighs 55 lb. What is the weight in kilograms?", choices: "Unit: kg\nRound to: tenth", correct: "25 (24.9 to 25)" },
 ];
 
 // ── Shapes ──────────────────────────────────────────────────
@@ -305,7 +310,8 @@ function ngnItem(
   rule: ScoringRule,
   causeSlot: string | null = null
 ): Parsed {
-  const missing = slotSpecs(content).find((s) => picksIn(key, s.id).length < s.min);
+  // A calculation's key has its own shape; checkAuthoredItem covers it.
+  const missing = content.format !== "numeric" && slotSpecs(content).find((s) => picksIn(key, s.id).length < s.min);
   if (missing) {
     fail(`Correct answers don't cover "${slotLabel(content, missing.id)}".`);
   }
@@ -532,6 +538,35 @@ function parseBowtie(f: Fields): Parsed {
   return ngnItem(f.stem, { format: "bowtie", conditions, actions, parameters }, key, "zero_one");
 }
 
+/** "Unit: mL/hr" and "Round to: tenth"; the answer is "12.5" or
+ * "12.5 (12 to 13)". */
+function parseCalculation(f: Fields): Parsed {
+  const lines = labelledLines(f.choices);
+  const unit = lineNamed(lines, "unit").join(" | ");
+  const rounding = normalizeKey(lineNamed(lines, "round to").join(" "))
+    .replace(/^(the )?nearest /, "")
+    .replace(/ number$/, "");
+  const roundTo = (Object.keys(ROUND_TO) as RoundTo[]).find((r) => r === rounding);
+  if (!roundTo) {
+    return fail('"Round to:" must be whole number, tenth or hundredth.');
+  }
+  const answer = /^([^()]+?)\s*(?:\(\s*(\S+)\s+to\s+(\S+?)\s*\))?$/i.exec(f.correct);
+  if (!answer) {
+    return fail('Write the correct answer as a number, like "12.5", or "12.5 (12 to 13)" for a range.');
+  }
+  const [, value, min, max] = answer;
+  // Before the key's length limit, which would refuse a sentence less clearly.
+  if ([value, min, max].some((v) => v !== undefined && parseNumericAnswer(v) === null)) {
+    fail(`Correct answer "${f.correct}" must be a plain number, with no commas or units.`);
+  }
+  return ngnItem(
+    f.stem,
+    { format: "numeric", unit, roundTo },
+    { value: [value], ...(min && max ? { min: [min], max: [max] } : {}) },
+    "zero_one"
+  );
+}
+
 function parseExtended(f: Fields): Parsed {
   const options = f.choices
     .split("\n")
@@ -568,6 +603,7 @@ function parseItem(f: Fields): Parsed {
   if (type.startsWith("extended multiple response")) return parseExtended(f);
   if (type.startsWith("multiple response grouping")) return parseGrouped(f);
   if (/^bow-?\s?tie/.test(type)) return parseBowtie(f);
+  if (/^(dosage )?calculation/.test(type)) return parseCalculation(f);
   return fail(
     `Item type "${f.itemType}" isn't recognised. Use one of: ${TYPE_GUIDE.map((t) => t.itemType).join(", ")}.`
   );

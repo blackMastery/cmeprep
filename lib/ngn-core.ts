@@ -8,6 +8,9 @@ import { z } from "zod";
  * A response and an answer key have the same shape: slot id → choice ids.
  * What the slots ARE differs per format; `slotSpecs` is the one place that
  * says so, and every rule below is derived from it.
+ *
+ * `numeric` is the exception: the response is `{ answer: ["12.5"] }`, the
+ * number as typed, and the key is `{ value, min?, max? }`.
  */
 
 export type SlotMap = Record<string, string[]>;
@@ -20,6 +23,7 @@ export const NGN_FORMATS = [
   "dragdrop",
   "grouped",
   "bowtie",
+  "numeric",
 ] as const;
 
 export const NGN_FORMAT_LABEL: Record<(typeof NGN_FORMATS)[number], string> = {
@@ -29,6 +33,17 @@ export const NGN_FORMAT_LABEL: Record<(typeof NGN_FORMATS)[number], string> = {
   dragdrop: "Drag and drop",
   grouped: "Grouped multiple response",
   bowtie: "Bow-tie",
+  numeric: "Calculation",
+};
+
+/** How a calculated answer must be rounded, and the decimals that leaves. */
+export const ROUND_TO = { whole: 0, tenth: 1, hundredth: 2 } as const;
+export type RoundTo = keyof typeof ROUND_TO;
+
+export const ROUND_TO_LABEL: Record<RoundTo, string> = {
+  whole: "whole number",
+  tenth: "tenth",
+  hundredth: "hundredth",
 };
 
 export const MAX_SLOTS = 20;
@@ -94,6 +109,16 @@ const contentShape = z.discriminatedUnion("format", [
     conditions: choices,
     actions: choices,
     parameters: choices,
+  }),
+  z.object({
+    format: z.literal("numeric"),
+    exhibitMd,
+    unit: z
+      .string()
+      .trim()
+      .min(1, "Say what unit the answer is in, like mL/hr")
+      .max(40, "Keep the unit under 40 characters"),
+    roundTo: z.enum(["whole", "tenth", "hundredth"], "Say how to round the answer"),
   }),
 ]);
 
@@ -166,6 +191,8 @@ function contentIssue(content: NgnContent): string | null {
       addChoices(content.actions);
       addChoices(content.parameters);
       break;
+    case "numeric":
+      break;
   }
 
   if (new Set(ids).size !== ids.length) return "Every id in the item must be different";
@@ -200,6 +227,57 @@ export const slotMapSchema = z
 export function parseSlotMap(raw: unknown): SlotMap | null {
   const parsed = slotMapSchema.safeParse(raw);
   return parsed.success ? parsed.data : null;
+}
+
+// ── Typed numbers ───────────────────────────────────────────
+
+/**
+ * Digits with at most one decimal point; up to 7 before and 4 after it.
+ * Anything else is refused, never interpreted: reading "1,5" as 1.5 when 15
+ * was meant (or the reverse) is a tenfold dosing error.
+ */
+export function parseNumericAnswer(raw: string): number | null {
+  const text = raw.trim();
+  return /^(\d{1,7}(\.\d{0,4})?|\.\d{1,4})$/.test(text) ? Number(text) : null;
+}
+
+/** Whether a typed answer falls in a key's range: `value`, or `min` to `max`. */
+export function numericMatches(key: SlotMap, raw: string | undefined): boolean {
+  const typed = raw === undefined ? null : parseNumericAnswer(raw);
+  const target = picksIn(key, "value")[0];
+  if (typed === null || target === undefined) return false;
+  return (
+    typed >= Number(picksIn(key, "min")[0] ?? target) &&
+    typed <= Number(picksIn(key, "max")[0] ?? target)
+  );
+}
+
+/** Why this isn't a usable key for a typed number, or null. */
+function numericKeyIssue(roundTo: RoundTo, key: SlotMap): string | null {
+  const known = ["value", "min", "max"];
+  if (Object.entries(key).some(([k, v]) => !known.includes(k) || v.length > 1)) {
+    return "The answer key is unreadable";
+  }
+  const [value, min, max] = known.map((k) => picksIn(key, k)[0]);
+  if (value === undefined) return "Fill in the correct answer";
+  const numbers = [value, min, max].map((v) =>
+    v === undefined ? undefined : parseNumericAnswer(v)
+  );
+  if (numbers.includes(null)) {
+    return "Write answers as plain numbers, like 12.5, with no commas or units";
+  }
+  const decimals = (value.trim().split(".")[1] ?? "").replace(/0+$/, "").length;
+  if (decimals > ROUND_TO[roundTo]) {
+    return `The correct answer must be rounded to the nearest ${ROUND_TO_LABEL[roundTo]}`;
+  }
+  const [target, low, high] = numbers as [number, number?, number?];
+  if ((low === undefined) !== (high === undefined)) {
+    return "Give both ends of the accepted range, or neither";
+  }
+  if (low !== undefined && high !== undefined && !(low <= target && target <= high)) {
+    return "The correct answer must be inside the accepted range";
+  }
+  return null;
 }
 
 // ── Slots ───────────────────────────────────────────────────
@@ -250,6 +328,9 @@ export function slotSpecs(content: NgnContent): SlotSpec[] {
         { id: "actions", choiceIds: ids(content.actions), min: 2, max: 2 },
         { id: "parameters", choiceIds: ids(content.parameters), min: 2, max: 2 },
       ];
+    case "numeric":
+      // The one slot holding typed text; `responseIssue` checks it as a number.
+      return [one("answer", [])];
   }
 }
 
@@ -267,6 +348,8 @@ export function slotLabel(content: NgnContent, slotId: string): string {
       return "the highlighted phrases";
     case "bowtie":
       return slotId;
+    case "numeric":
+      return "the answer";
   }
 }
 
@@ -290,6 +373,10 @@ export function responseIssue(content: NgnContent, response: SlotMap): string | 
     if (new Set(picks).size !== picks.length) return `Repeated choice in "${slot}"`;
     if (picks.length > spec.max) return `Too many choices in "${slot}"`;
     for (const pick of picks) {
+      if (content.format === "numeric") {
+        if (parseNumericAnswer(pick) === null) return "The answer is not a number";
+        continue;
+      }
       if (!spec.choiceIds.includes(pick)) return `Unknown choice "${pick}" in "${slot}"`;
       if (content.format === "dragdrop") {
         if (placed.has(pick)) return `Choice "${pick}" fills more than one blank`;
@@ -362,6 +449,7 @@ const RULES: Record<NgnFormat, readonly ScoringRule[]> = {
   bowtie: ["zero_one"],
   dropdown: ["zero_one", "rationale"],
   dragdrop: ["zero_one", "rationale"],
+  numeric: ["zero_one"],
 };
 
 /** Why this key can't score the item, or null. */
@@ -383,6 +471,9 @@ export function keyIssue(
   } else if (causeSlot !== null) {
     return "Only rationale items have a cause";
   }
+
+  // The one format whose key isn't shaped like a response.
+  if (content.format === "numeric") return numericKeyIssue(content.roundTo, key);
 
   const illegal = responseIssue(content, key);
   if (illegal) return `Answer key: ${illegal}`;

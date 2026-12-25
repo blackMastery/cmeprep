@@ -8,6 +8,7 @@ import { Dropdown } from "@/components/test/ngn/dropdown";
 import { Grouped } from "@/components/test/ngn/grouped";
 import { Highlight } from "@/components/test/ngn/highlight";
 import { Matrix } from "@/components/test/ngn/matrix";
+import { Numeric } from "@/components/test/ngn/numeric";
 
 const INSTRUCTION: Record<NgnFormat, string> = {
   highlight: "Select the phrases to highlight. Select one again to clear it.",
@@ -16,6 +17,7 @@ const INSTRUCTION: Record<NgnFormat, string> = {
   dragdrop: "Choose an answer, then the blank it belongs in.",
   grouped: "Select all that apply in each group.",
   bowtie: "Choose an answer, then the place it belongs in: 2 actions, 1 condition, 2 parameters.",
+  numeric: "Type your answer as a number.",
 };
 
 const EMPTY: SlotMap = {};
@@ -91,5 +93,7 @@ function Format({
       return <Grouped content={content} {...props} />;
     case "bowtie":
       return <Bowtie content={content} {...props} />;
+    case "numeric":
+      return <Numeric content={content} {...props} />;
   }
 }

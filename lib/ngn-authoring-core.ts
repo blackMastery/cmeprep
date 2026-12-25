@@ -125,6 +125,8 @@ export function choiceLabels(content: NgnContent): Map<string, string> {
         return content.groups.map((g) => g.choices);
       case "bowtie":
         return [content.conditions, content.actions, content.parameters];
+      case "numeric":
+        return [];
     }
   })();
   return new Map(lists.flat().map((c) => [c.id, c.label]));
@@ -132,6 +134,7 @@ export function choiceLabels(content: NgnContent): Map<string, string> {
 
 /** The key in words, for the audit log. */
 export function describeKey({ content, key }: AuthoredItem): Record<string, string[]> {
+  if (content.format === "numeric") return key;
   const labels = choiceLabels(content);
   return Object.fromEntries(
     slotSpecs(content).map((s) => [
@@ -155,6 +158,12 @@ export function authoredKeyChanged(before: AuthoredItem, after: AuthoredItem): b
     return true;
   }
   const canonical = (item: AuthoredItem) => {
+    if (item.content.format === "numeric") {
+      // By value: rewriting 0.5 as .50 changes nobody's score.
+      const at = (slot: string) => picksIn(item.key, slot)[0];
+      const value = at("value");
+      return [at("min") ?? value, at("max") ?? value].map(Number).join();
+    }
     const labels = item.content.format === "highlight" ? choiceLabels(item.content) : null;
     return JSON.stringify(
       slotSpecs(item.content)
@@ -224,5 +233,7 @@ export function blankItem(format: NgnFormat, newId: () => string): AuthoredItem 
         ...base,
         content: { format, conditions: list(4), actions: list(5), parameters: list(5) },
       };
+    case "numeric":
+      return { ...base, content: { format, unit: "", roundTo: "tenth" } };
   }
 }

@@ -57,7 +57,7 @@ const KINDS: { kind: ImportKind; title: string; description: string }[] = [
     kind: "ngn",
     title: "Case studies and interactive questions",
     description:
-      "Six-question case studies, highlight, matrix, drop-down, drag and drop, and bow-tie questions.",
+      "Six-question case studies, highlight, matrix, drop-down, drag and drop, bow-tie, and calculation questions.",
   },
 ];
 
