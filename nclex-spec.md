@@ -578,7 +578,7 @@ Item type · Exhibit · Stem · Answer choices · Correct answer(s) · Scoring �
 
 Subject = `Client Needs (2026)`. Other exams have no such category, so also
 accept a column headed `Subject` in its place, and require exactly one of the two.
-`NCJMM step` is optional: shown in the preview, not stored. Everything imports as a draft, all-or-nothing per case. A `Case ID`
+`NCJMM step` is optional: shown in the preview, not stored. Everything imports as a draft, all-or-nothing per file: one error blocks it all, since standalone items have no id and a second upload would duplicate them. A `Case ID`
 already in the exam is an error, not an overwrite.
 
 | Item type starts with | Becomes | Answer choices | Correct answer(s) |
@@ -738,6 +738,6 @@ New unit test files: `calculator-core`, `ngn-core`, `nclex-core`, `ngn-import-co
 | No dosage questions exist yet | The feature launches empty | Client to supply them by the end of week 2 |
 | Clinical accuracy | Wrong keys teach unsafe practice | A nurse educator signs off before anything is published |
 | Six formats in 12 hours | Most likely stage to overrun | Build matrix and dropdown first: with `mcq_multi` they cover 13 of the 18 case items |
-| NCLEX name | Trademark of NCSBN | Show "Independent practice material, not affiliated with or endorsed by NCSBN" on the exam page |
+| NCLEX name | Trademark of NCSBN | Show "Independent practice material, not affiliated with or endorsed by NCSBN" under the home page exam list and on the exam at checkout |
 | Accuracy excludes partial credit | Dashboard can look harsher than results (accepted for launch) | Revisit after launch |
 | Single launch | No NCLEX income or student feedback until all stages are done | Have a few nursing students test before launch day |
