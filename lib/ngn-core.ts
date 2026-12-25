@@ -387,9 +387,15 @@ export function responseIssue(content: NgnContent, response: SlotMap): string | 
   return null;
 }
 
-/** Every slot filled in. */
+/** Every slot filled in; for a calculation, with something that reads as a number. */
 export function isComplete(content: NgnContent, response: SlotMap | null): boolean {
-  return slotSpecs(content).every((s) => picksIn(response, s.id).length >= s.min);
+  return slotSpecs(content).every((s) => {
+    const picks = picksIn(response, s.id);
+    return (
+      picks.length >= s.min &&
+      (content.format !== "numeric" || picks.every((p) => parseNumericAnswer(p) !== null))
+    );
+  });
 }
 
 export function hasResponse(response: SlotMap | null | undefined): boolean {
