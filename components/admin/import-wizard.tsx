@@ -309,7 +309,8 @@ export function ImportWizard({
               <p className="text-sm text-muted-foreground">
                 One row per question for {examName}. The example rows show the
                 format and are ignored on import. For a question with a figure,
-                put a picture in the <strong>Image</strong> column — both
+                put a picture in the <strong>Image</strong>{" "}
+                column — both
                 &ldquo;Place over Cells&rdquo; and &ldquo;Place in Cell&rdquo;
                 work — or paste an https:// link to one.
               </p>

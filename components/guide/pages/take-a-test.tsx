@@ -131,7 +131,8 @@ export function TakeATest() {
           <li>You can&apos;t change an answer once it is checked.</li>
           <li>
             Select <strong>Save &amp; exit</strong> to continue later, or{" "}
-            <strong>Finish session</strong> to see your score. Questions you
+            <strong>Finish session</strong>{" "}
+            to see your score. Questions you
             didn&apos;t check don&apos;t count.
           </li>
         </ul>

@@ -41,7 +41,8 @@ export function Account() {
             one you start uses one, including those started from your study plan.
           </li>
           <li>
-            <strong>Paid access:</strong> each purchase covers one exam for a set
+            <strong>Paid access:</strong>{" "}
+            each purchase covers one exam for a set
             time. You pay once, through PayPal, and it doesn&apos;t renew by itself.
             Access starts straight after payment.
           </li>
@@ -50,7 +51,8 @@ export function Account() {
             new period is added to the end of your current one.
           </li>
           <li>
-            <strong>Another exam:</strong> buy access to it separately. Your other
+            <strong>Another exam:</strong>{" "}
+            buy access to it separately. Your other
             exams aren&apos;t affected.
           </li>
         </ul>
