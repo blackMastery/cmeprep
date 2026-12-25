@@ -34,7 +34,9 @@ export function Stars({
   // Crimson on cream. Gold is reserved for crimson bands, and nothing renders
   // stars on one — add the variant when something actually does, rather than
   // shipping an unrendered branch that claims to encode the token rule.
-  const iconSize = size === "sm" ? "size-4" : "size-5";
+  // shrink-0: the filled row sits in a box clipped to a percentage width, and
+  // without it the stars squash to fit that box instead of being cut off.
+  const iconSize = size === "sm" ? "size-4 shrink-0" : "size-5 shrink-0";
   const empty = "text-primary/25";
   const filled = "text-primary";
 
