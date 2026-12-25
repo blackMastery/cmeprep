@@ -18,6 +18,12 @@ examinations. Next.js 16 (App Router) + Supabase + Tailwind v4 + shadcn/ui.
 - **Test engine** — new-test wizard, timed take screen (question palette,
   flag-for-review, autosave + resume, keyboard nav), server-side scoring,
   results, and review mode.
+- **Interactive questions and case studies** — the Next Generation NCLEX
+  types, usable in any exam: highlight, matrix, drop-down, drag and drop,
+  grouped multiple response, bow-tie and calculation, plus case studies (six
+  questions sharing a patient chart that grows as you go). Written in the
+  admin editors or imported from a workbook, by platform admins only.
+  An on-screen calculator appears where it is needed.
 - **OSCE stations** — open-ended questions graded by an AI judge
   (OpenAI, `lib/openai.ts`) against an admin-authored model answer:
   untimed sessions, per-station check-and-lock, binary verdicts feeding the
@@ -181,7 +187,9 @@ column. Only `lib/tests.ts` and `lib/results.ts` (both `server-only`, both
 using the service client) read correctness, and results/review refuse to
 serve it until the test is no longer `in_progress`. Explanations often state
 the answer, so `questions.explanation` is not granted to client roles either;
-only server code using the service client can read it.
+only server code using the service client can read it. Interactive questions
+(`question_ngn`), their keys (`question_ngn_keys`) and case charts are not
+readable by client roles at all.
 
 ### Server-authoritative timing
 
@@ -210,4 +218,10 @@ match the correct set exactly. An exam set to partial credit (Admin → Exams �
 Details) adds a point for each right choice and takes one off for each wrong
 one, never below zero. The setting is copied onto each test when it is created
 and locks once the exam has tests. A paper's score is the mean credit per
-question. See `lib/scoring.ts` and its unit tests.
+question.
+
+Interactive questions earn partial credit in every exam, whatever that
+setting says. Highlight and grouped questions take a point off for each wrong
+choice; matrix, bow-tie, drop-down and drag and drop count only the right ones.
+In a "because of" sentence, the effects count only if the cause is right. A
+calculation is right or wrong. See `lib/scoring.ts` and its unit tests.

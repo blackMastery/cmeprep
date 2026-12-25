@@ -76,7 +76,9 @@ thin seed data.
   Gynaecology (3), Paediatrics (3).
 - **16 questions total**, all published, all with explanations. 14 single-answer,
   **2 multi-answer** (one in Medicine — Graves; one in Surgery — mesenteric
-  ischaemia). Multi-answer scoring is all-or-nothing.
+  ischaemia). Multi-answer scoring is all-or-nothing in this exam; §7.1 covers
+  partial credit.
+- **No case studies or interactive questions.** §7.1 says how to add some.
 - **No OSCE stations.** The seed is all multiple-choice, so the wizard's OSCE
   mode has nothing to offer until you create some — §8 opens with two ways to
   do that.
@@ -248,6 +250,37 @@ The newest flow — worth the most attention.
       answered/total alongside the score.
 - [ ] **Dashboard split** — once you have both exam and tutor attempts, the
       Accuracy card hint reads "Exam X% · Tutor Y%".
+
+### 7.1 Partial credit, interactive questions and case studies
+
+**Before you start:** as Admin, create an exam and set its scoring to *Partial
+credit (NCLEX)* before anyone takes a test in it. Add and publish some ordinary
+questions, including a multi-answer one, then add interactive questions and at
+least one case study (§12). Give the student access to the exam. The full
+scenarios are in [acceptance-tests.md](acceptance-tests.md).
+
+- [ ] **Seven interactive types** — highlight, matrix, drop-down, drag and drop,
+      grouped multiple response, bow-tie and calculation can each be answered,
+      changed and resumed after a reload. Drag and drop also works by selecting
+      an answer and then its blank, and by keyboard.
+- [ ] **Calculation** — digits and one decimal point only. `1,5` or `12.5 mL`
+      shows a message and counts as unanswered.
+- [ ] **Calculator** — on every question in an exam with NCLEX scoring, and on
+      calculation questions only in other exams. It never fills in the answer.
+- [ ] **Case study** — six questions, together and in order, beside one patient
+      chart. New chart entries appear as you go and are marked *New*. The badge
+      reads "Case study · 3 of 6" and the palette groups the six.
+- [ ] **Partial credit** — results and review say "Partly correct · 4/5", and
+      Bookmarks shows the same. The score is the average credit per question.
+- [ ] **Multi-answer** — in an exam with NCLEX scoring, each right choice adds a
+      point and each wrong one takes one off, never below zero. In an
+      all-or-nothing exam, a partly right selection scores nothing.
+- [ ] **Interactive types always earn partial credit**, even in an
+      all-or-nothing exam. A calculation is simply right or wrong.
+- [ ] **No leaks** — in exam mode nothing shows the answers or the case title
+      until you submit.
+- [ ] **No Translate button** on interactive questions and case studies. That is
+      by design.
 
 ---
 
@@ -590,6 +623,22 @@ As **Admin**.
       papers still resolve.
 - [ ] **Bulk import** — `/admin/exams/<id>/import`: template → upload → preview
       (per-row errors, duplicate warnings) → commit.
+
+### Scoring, interactive questions and case studies
+
+- [ ] **Scoring setting** — an exam's Details offers *All or nothing (standard)*
+      or *Partial credit (NCLEX)*. It locks once a student starts a test.
+- [ ] **Interactive question** — `/admin/questions/new`, set **Type → Interactive
+      format** and pick one. Saving it without a complete answer key is refused
+      with a reason.
+- [ ] **Case study** — `/admin/questions/cases`: it can't be published without
+      six questions and a chart panel. It is published, unpublished and deleted
+      as a whole, and past tests keep it.
+- [ ] **Import** — the import page asks whether the file holds standard questions
+      or case studies and interactive questions. The wrong choice is refused and
+      the message names the right one. One error blocks the whole file.
+- [ ] **Organisation authors** — see no interactive types in their editor or
+      import page.
 
 ### Authoring OSCE stations
 

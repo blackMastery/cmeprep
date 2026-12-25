@@ -5,8 +5,8 @@ Where the two disagree, the spec's result is the expected one.
 
 - **Automated:** `npx vitest run tests/unit/acceptance`. Each test name starts
   with a criterion ID from the table below.
-- **By hand:** the numbered scenarios after the table. None has been run yet.
-  Record results in your own copy.
+- **By hand:** the numbered scenarios after the table. The results of the last
+  run are below.
 
 § and L numbers are sections and lines of `nclex-spec.md`.
 
@@ -23,6 +23,41 @@ automated tests now pass.
 |---|---|---|
 | AC-M5-15 | The spec said import is all-or-nothing per case; the code blocks the whole file on any error | The code is right, so the spec and the test's expected result were changed |
 | AC-M5b-13 | `isComplete` accepted text that isn't a number, such as `1,5` | The code was fixed |
+
+## Results of the manual run, 2026-12-25
+
+Run in a browser against the local stack. 30 of the 31 scenarios were run and 28
+passed. S11 and S31 failed; both have since been fixed and rechecked, except for
+S31's production check.
+
+**Still to do**
+
+| Scenario | What is left |
+|---|---|
+| S5 | Everything: it needs direct database edits |
+| S3 | Step 3: it needs a database edit |
+| S4 | Counting the 39 multi-answer questions |
+| S6 | Finishing a retry session |
+| S11 | Completing every format by keyboard alone |
+| S15 | Tables in a chart, and the chart's scroll position on desktop |
+| S16 | Confirming that a wrong case item was in a practised subject. None came back on its own |
+| S20 | Comparing the two template downloads |
+| S26 | The log entries (the admin panel has no page for them), and an organisation author trying the admin pages |
+| S31 | Step 2, the production check |
+
+**Problems found, all fixed**
+
+| Scenario | What was found |
+|---|---|
+| S11 | On phones, the last question scrolled sideways and its Submit or Finish button ran off the screen |
+| S31 | `README.md` and `user-test-docs.md` didn't describe the new types, and `user-test-docs.md` didn't describe partial credit |
+| S2 | Bookmarks showed partly right answers as "incorrect" |
+| S20 | A space was missing in "the Image column" on the import page |
+| Setup | After granting a user one exam, the Examination box jumped to "All exams", so saving again would have widened their access |
+
+In S2, questions a student can no longer see are replaced by "This question is no
+longer available" rather than removed from the list. Their content is hidden, so
+this counts as a pass.
 
 ## Coverage
 
