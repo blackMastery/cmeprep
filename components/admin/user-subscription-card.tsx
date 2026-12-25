@@ -93,6 +93,15 @@ export function UserSubscriptionCard({
       : addMonths(presets[0]?.durationMonths ?? 1)
   );
 
+  // Held in state so a failed save keeps the admin's choice: falling back to
+  // "" here would mean "All exams" on the next try.
+  const [examId, setExamId] = useState<string>(
+    editing ? (latest.exam_id ?? "") : ""
+  );
+  const [status, setStatus] = useState<string>(
+    editing ? latest.status : "active"
+  );
+
   const onPresetChange = (value: string) => {
     setPreset(value);
     const months = presets.find((p) => p.id === value)?.durationMonths;
@@ -159,13 +168,14 @@ export function UserSubscriptionCard({
             />
           )}
 
-          {/* defaultValue is load-bearing: without latest.exam_id preloaded,
+          {/* The initial value is load-bearing: without latest.exam_id preloaded,
               editing a scoped row would submit "" and silently widen it to
               all-access. */}
           <AdminSelect
             label="Examination"
             name="examId"
-            defaultValue={editing ? (latest.exam_id ?? "") : ""}
+            value={examId}
+            onChange={(e) => setExamId(e.target.value)}
             hint="All exams grants access to everything — use it for comps and legacy grants."
           >
             <option value="">All exams (comp)</option>
@@ -179,7 +189,8 @@ export function UserSubscriptionCard({
           <AdminSelect
             label="Status"
             name="status"
-            defaultValue={editing ? latest.status : "active"}
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
             hint="Active with a future end date makes the user a Student; anything else drops non-admins back to Trial."
           >
             {SUB_STATUSES.map((s) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -102,6 +103,13 @@ export function AdminTextarea({
  * Native <select> rather than Radix Select — it participates in FormData for
  * free, where the Radix version needs a shadow hidden input.
  */
+/**
+ * React resets a form once its action finishes, and a reset sends a <select>
+ * back to the option marked as default. React marks that option on mount only,
+ * so after a save the box jumped to the first option (on the subscription form
+ * that is "All exams") while the page still looked saved. Keeping the mark on
+ * the current value makes the reset harmless.
+ */
 export function AdminSelect({
   label,
   name,
@@ -116,10 +124,24 @@ export function AdminSelect({
   hint?: string;
   error?: string;
 }) {
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const current = props.value ?? props.defaultValue;
+  // Every render, not on [current]: options can arrive or change after it.
+  useLayoutEffect(() => {
+    if (current === undefined) return;
+    for (const option of selectRef.current?.options ?? []) {
+      const isDefault = option.value === String(current);
+      if (option.defaultSelected !== isDefault) {
+        option.defaultSelected = isDefault;
+      }
+    }
+  });
+
   return (
     <div className={cn("space-y-1.5", className)}>
       <Label htmlFor={name}>{label}</Label>
       <select
+        ref={selectRef}
         id={name}
         name={name}
         aria-invalid={error ? true : undefined}

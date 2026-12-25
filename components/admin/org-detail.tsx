@@ -193,7 +193,10 @@ export function OrgSubscriptionsCard({
   // Editing an existing row prefills the grant form and arms its hidden
   // orgSubscriptionId — without it every save would INSERT a new row and a
   // mis-granted period could never be corrected.
-  const [editing, setEditing] = useState<OrgSubItem | null>(null);
+  // The id, not the row: a held row goes stale after a save, and the form
+  // would then offer the old values back.
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = subscriptions.find((s) => s.id === editingId) ?? null;
 
   return (
     <Card>
@@ -248,7 +251,7 @@ export function OrgSubscriptionsCard({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          onClick={() => setEditing(sub)}
+                          onClick={() => setEditingId(sub.id)}
                         >
                           Edit
                         </Button>
@@ -350,7 +353,7 @@ export function OrgSubscriptionsCard({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setEditing(null)}
+              onClick={() => setEditingId(null)}
             >
               New grant
             </Button>
