@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   // are kept out of public/), so the deployed function has to carry them.
   outputFileTracingIncludes: {
     "/api/guide/images/*": ["./content/guide/**/*"],
+    "/api/admin/guide/images/*": ["./content/admin-guide/**/*"],
   },
 
   // The learner course section was rebranded to CME and moved from /courses

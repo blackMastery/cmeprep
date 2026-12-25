@@ -1,7 +1,12 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { GUIDE_IMAGES, type GuideImageName } from "@/lib/guide-images";
+import {
+  ADMIN_GUIDE_IMAGES,
+  GUIDE_IMAGES,
+  type AdminGuideImageName,
+  type GuideImageName,
+} from "@/lib/guide-images";
 import type { ChoiceSample, NgnSample } from "@/lib/guide-samples";
 import { SampleQuestion } from "@/components/guide/sample-question";
 
@@ -47,21 +52,48 @@ export function PageLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-export function Screenshot({
-  name,
-  caption,
-  narrow = false,
-}: {
-  name: GuideImageName;
+type ScreenshotProps = {
   caption: string;
   /** For small dialogs and cards, which look oversized at full width. */
   narrow?: boolean;
+};
+
+export function Screenshot({
+  name,
+  ...rest
+}: ScreenshotProps & { name: GuideImageName }) {
+  return (
+    <Shot src={`/api/guide/images/${name}`} image={GUIDE_IMAGES[name]} {...rest} />
+  );
+}
+
+/** A screenshot of the admin panel, served to admins only. */
+export function AdminScreenshot({
+  name,
+  ...rest
+}: ScreenshotProps & { name: AdminGuideImageName }) {
+  return (
+    <Shot
+      src={`/api/admin/guide/images/${name}`}
+      image={ADMIN_GUIDE_IMAGES[name]}
+      {...rest}
+    />
+  );
+}
+
+function Shot({
+  src,
+  image: { width, height, alt },
+  caption,
+  narrow = false,
+}: ScreenshotProps & {
+  src: string;
+  image: { width: number; height: number; alt: string };
 }) {
-  const { width, height, alt } = GUIDE_IMAGES[name];
   return (
     <figure className={narrow ? "max-w-md" : undefined}>
       <Image
-        src={`/api/guide/images/${name}`}
+        src={src}
         alt={alt}
         width={width}
         height={height}
@@ -106,5 +138,11 @@ export function QuestionType({
         </div>
       </details>
     </article>
+  );
+}
+
+export function Warning({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-xl border-l-2 border-sun bg-sun/10 px-4 py-3.5">{children}</p>
   );
 }

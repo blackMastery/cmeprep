@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { GUIDE_IMAGES, isGuideImage } from "@/lib/guide-images";
+import {
+  ADMIN_GUIDE_IMAGES,
+  GUIDE_IMAGES,
+  isAdminGuideImage,
+  isGuideImage,
+} from "@/lib/guide-images";
 import { CASE_SAMPLE, CHOICE_SAMPLES, NGN_SAMPLES } from "@/lib/guide-samples";
 import { keyIssue, NGN_FORMATS, ngnContentSchema, type ScoringRule } from "@/lib/ngn-core";
 
@@ -32,6 +37,18 @@ describe("how-to guide images", () => {
   it.each(Object.keys(GUIDE_IMAGES))("%s is a private file", (name) => {
     expect(existsSync(path.join("content/guide", `${name}.webp`))).toBe(true);
     expect(existsSync(path.join("public", `${name}.webp`))).toBe(false);
+  });
+
+  it.each(Object.keys(ADMIN_GUIDE_IMAGES))("admin %s is a private file", (name) => {
+    expect(existsSync(path.join("content/admin-guide", `${name}.webp`))).toBe(true);
+    expect(existsSync(path.join("public", `${name}.webp`))).toBe(false);
+  });
+
+  it("never serves an admin screenshot from the student route", () => {
+    for (const name of Object.keys(ADMIN_GUIDE_IMAGES)) {
+      expect(isGuideImage(name), name).toBe(false);
+    }
+    expect(isAdminGuideImage("../guide/submit")).toBe(false);
   });
 
   it("refuses names that aren't listed", () => {

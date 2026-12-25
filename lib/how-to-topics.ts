@@ -1,3 +1,10 @@
+export type HowToTopicInfo = {
+  slug: string;
+  title: string;
+  summary: string;
+  sections: readonly { id: string; label: string }[];
+};
+
 /**
  * The how-to guides (/how-to): one entry per page, in reading order. The
  * landing page, side menu and next/previous links are all built from this
@@ -107,7 +114,7 @@ export const HOW_TO_TOPICS = [
       { id: "contact", label: "Get more help" },
     ],
   },
-] as const;
+] as const satisfies readonly HowToTopicInfo[];
 
 export type HowToTopic = (typeof HOW_TO_TOPICS)[number];
 export type HowToSlug = HowToTopic["slug"];

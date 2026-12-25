@@ -47,7 +47,8 @@ export default async function AdminLayout({
   };
 
   return (
-    <div className="flex min-h-svh flex-col bg-background">
+    // --app-header-h matches AdminHeader's h-16; the how-to guides offset by it.
+    <div className="flex min-h-svh flex-col bg-background [--app-header-h:--spacing(16)]">
       <AdminHeader user={user} badges={badges} />
       <div className="flex flex-1">
         <AdminSidebar badges={badges} />

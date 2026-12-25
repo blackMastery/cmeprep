@@ -75,3 +75,83 @@ export type GuideImageName = keyof typeof GUIDE_IMAGES;
 export function isGuideImage(name: string): name is GuideImageName {
   return Object.hasOwn(GUIDE_IMAGES, name);
 }
+
+/**
+ * The screenshots in the admin guides (/admin/how-to), from
+ * content/admin-guide. app/api/admin/guide/images/[name] serves them to admins
+ * only. They show admin screens, so replace real names and emails before
+ * taking one.
+ */
+export const ADMIN_GUIDE_IMAGES = {
+  overview: {
+    width: 1568,
+    height: 718,
+    alt: "The admin Overview: the admin menu, an alert, buttons for the time range and exam, and four revenue figures.",
+  },
+  questions: {
+    width: 1408,
+    height: 840,
+    alt: "The Questions page: buttons for Case studies, Reports, Export and New question, then filters, then a table of questions.",
+  },
+  "question-editor": {
+    width: 1288,
+    height: 935,
+    alt: "The New question form with a made-up question, and a student preview beside it showing the correct answer.",
+  },
+  exams: {
+    width: 1556,
+    height: 784,
+    alt: "The Exams page: a form to add an exam, and a card for each exam with its number of specialties, subjects and questions.",
+  },
+  import: {
+    width: 1177,
+    height: 1008,
+    alt: "The Import questions page: a choice of two upload types, a Download template button and a box to drop an Excel file in.",
+  },
+  "case-editor": {
+    width: 1353,
+    height: 896,
+    alt: "A case study being edited: its title, a patient chart panel that shows from question 1, and an Unpublish button.",
+  },
+  user: {
+    width: 1288,
+    height: 941,
+    alt: "A user page with their activity, their role and trial limit, a Ban user button and a form to grant a subscription.",
+  },
+  organisation: {
+    width: 1334,
+    height: 896,
+    alt: "An organisation page with its name and seat cap, a form to grant a subscription and a form to invite people.",
+  },
+  plans: {
+    width: 1206,
+    height: 980,
+    alt: "The Add a plan form, with name, price, billing period line, access duration, description and features.",
+  },
+  translations: {
+    width: 1417,
+    height: 840,
+    alt: "The Translations page: four totals, then a list of languages that can each be switched on.",
+  },
+  reviews: {
+    width: 1441,
+    height: 840,
+    alt: "Two reviews waiting for a decision, each with Publish and Reject buttons.",
+  },
+  emails: {
+    width: 1299,
+    height: 924,
+    alt: "The Emails page: six status figures, buttons to run a job, a template tester and a list of queued emails.",
+  },
+  cme: {
+    width: 1177,
+    height: 1008,
+    alt: "A draft CME course: its details, a note on what is missing before it can be published, and one module with one lesson.",
+  },
+} as const;
+
+export type AdminGuideImageName = keyof typeof ADMIN_GUIDE_IMAGES;
+
+export function isAdminGuideImage(name: string): name is AdminGuideImageName {
+  return Object.hasOwn(ADMIN_GUIDE_IMAGES, name);
+}

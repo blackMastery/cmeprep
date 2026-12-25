@@ -3,6 +3,7 @@
 import {
   BookOpen,
   Building2,
+  CircleHelp,
   CreditCard,
   Gauge,
   GraduationCap,
@@ -37,6 +38,7 @@ const ADMIN_NAV_ITEMS: readonly SideNavItem[] = [
   { href: "/admin/messages", label: "Messages", icon: Mail },
   { href: "/admin/reviews", label: "Reviews", icon: Star },
   { href: "/admin/emails", label: "Emails", icon: Send },
+  { href: "/admin/how-to", label: "How-to guides", icon: CircleHelp },
 ];
 
 /**
