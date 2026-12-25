@@ -13,6 +13,7 @@ import {
   Target,
   Timer,
 } from "lucide-react";
+import { NCLEX_NOTICE } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
 import { HERO_IMAGE, unsplashUrl } from "@/lib/marketing-images";
 import { Button } from "@/components/ui/button";
@@ -462,6 +463,9 @@ export default async function MarketingPage() {
                 </li>
               ))}
             </ul>
+            <p className="mt-6 text-xs text-muted-foreground">
+              NCLEX: {NCLEX_NOTICE}
+            </p>
           </div>
         </div>
       </section>

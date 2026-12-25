@@ -1,6 +1,8 @@
-import type {
-  CatalogExamDetail,
-  CatalogSpecialty,
+import {
+  NCLEX_NOTICE,
+  needsNclexNotice,
+  type CatalogExamDetail,
+  type CatalogSpecialty,
 } from "@/lib/catalog-core";
 import { SpecialtyDisclosure } from "@/components/checkout/specialty-disclosure";
 
@@ -41,6 +43,10 @@ export function ExamDetailPanel({ exam }: { exam: CatalogExamDetail }) {
             </li>
           ))}
         </ul>
+      )}
+
+      {needsNclexNotice(exam) && (
+        <p className="text-xs text-muted-foreground">{NCLEX_NOTICE}</p>
       )}
     </div>
   );

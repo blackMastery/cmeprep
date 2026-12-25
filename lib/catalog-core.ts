@@ -126,6 +126,19 @@ export function toExamSummary(exam: CatalogExamDetail): CatalogExam {
   };
 }
 
+/** NCLEX is NCSBN's trademark, so wherever we offer the exam we say this. */
+export const NCLEX_NOTICE =
+  "Independent practice material, not affiliated with or endorsed by NCSBN.";
+
+/**
+ * Whether an exam trades on the NCLEX name. Read from the name and code, not
+ * the scoring profile: the trademark is what matters, and any exam may use
+ * partial credit.
+ */
+export function needsNclexNotice(exam: { name: string; code: string | null }): boolean {
+  return /nclex/i.test(`${exam.name} ${exam.code ?? ""}`);
+}
+
 /**
  * The exams a buyer may put money on.
  *

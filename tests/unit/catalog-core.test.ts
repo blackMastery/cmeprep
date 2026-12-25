@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   assembleCatalog,
+  needsNclexNotice,
   sellableExams,
   toExamSummary,
   type CatalogRows,
@@ -183,5 +184,14 @@ describe("sellableExams", () => {
     );
     expect(catalog).toHaveLength(1);
     expect(sellableExams(catalog)).toEqual([]);
+  });
+});
+
+describe("needsNclexNotice", () => {
+  it("goes by the name or the code, in any case", () => {
+    expect(needsNclexNotice({ name: "NCLEX-RN", code: null })).toBe(true);
+    expect(needsNclexNotice({ name: "US Nursing Board", code: "nclex" })).toBe(true);
+    expect(needsNclexNotice({ name: "Medical Board Exam", code: "CAMC" })).toBe(false);
+    expect(needsNclexNotice({ name: "PLAB", code: null })).toBe(false);
   });
 });
