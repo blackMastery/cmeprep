@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "check:functions": "deno check supabase/functions/translate-question/index.ts"
+    "check:functions": "deno check supabase/functions/translate-question/index.ts",
+    "test:fuzz": "vitest run tests/unit/fuzz"
   },
   "dependencies": {
     "@paypal/react-paypal-js": "^8.9.2",
@@ -43,6 +44,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.2.10",
+    "fast-check": "^4.11.1",
     "supabase": "^2.109.1",
     "tailwindcss": "^4",
     "typescript": "^5",
