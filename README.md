@@ -151,6 +151,7 @@ npm run dev            # dev server (Turbopack)
 npm run build          # production build
 npm run lint           # eslint
 npx vitest run         # unit tests
+npm run test:fuzz:api  # fuzzes the API; needs the local Supabase stack, and no other "next dev" here
 npx tsc --noEmit       # typecheck
 npx supabase db reset  # rebuild local DB from migrations + seed
 ```
