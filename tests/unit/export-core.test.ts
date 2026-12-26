@@ -197,7 +197,7 @@ describe("question filters", () => {
   it("parses the list query string and drops unknown enum values", () => {
     const f = questionFiltersFromSearchParams({
       q: "chest pain",
-      exam: "e1",
+      exam: "e0000000-0000-0000-0000-000000000001",
       difficulty: "hard",
       type: "bogus",
       published: "false",
@@ -206,7 +206,7 @@ describe("question filters", () => {
     });
     expect(f).toEqual({
       search: "chest pain",
-      examId: "e1",
+      examId: "e0000000-0000-0000-0000-000000000001",
       specialtyId: undefined,
       subjectId: undefined,
       difficulty: "hard",

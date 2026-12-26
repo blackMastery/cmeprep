@@ -252,7 +252,12 @@ export async function invokeTranslateFunction(
   const baseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
   if (!baseUrl || !key) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY are not set");
+    // Returned, not thrown: callers log it and tell the user it's unavailable.
+    return {
+      ok: false,
+      error: "not_configured",
+      detail: "NEXT_PUBLIC_SUPABASE_URL / SUPABASE_SECRET_KEY are not set",
+    };
   }
   // The function's secret mode validates the NEW key family only. The legacy
   // service_role JWT still works for supabase-js, so the app runs fine and

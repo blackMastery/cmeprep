@@ -1,5 +1,6 @@
 import type { Difficulty, QuestionType } from "@/lib/supabase/types";
-import { DIFFICULTIES, QUESTION_TYPES } from "@/lib/validation";
+import { storableText } from "@/lib/storable-text";
+import { DIFFICULTIES, QUESTION_TYPES, uuid } from "@/lib/validation";
 
 /**
  * The filter set the question list AND the export share. Parsed from the
@@ -65,6 +66,11 @@ export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/** An id from a link, or nothing: Postgres fails the query on a malformed one,
+ * and like any other unknown filter value it is ignored. */
+const idParam = (value: string | string[] | undefined): string | undefined =>
+  uuid().safeParse(one(value)).data;
+
 export function questionFiltersFromSearchParams(
   sp: SearchParamsLike
 ): QuestionListFilters {
@@ -72,10 +78,10 @@ export function questionFiltersFromSearchParams(
   const type = one(sp.type);
   const published = one(sp.published);
   return {
-    search: one(sp.q),
-    examId: one(sp.exam),
-    specialtyId: one(sp.specialty),
-    subjectId: one(sp.subject),
+    search: one(storableText(one(sp.q) ?? "")),
+    examId: idParam(sp.exam),
+    specialtyId: idParam(sp.specialty),
+    subjectId: idParam(sp.subject),
     difficulty: DIFFICULTIES.includes(difficulty as Difficulty)
       ? (difficulty as Difficulty)
       : undefined,

@@ -50,3 +50,11 @@ describe("parsePage on a huge number", () => {
     expect(parsePage("5000")).toBe(5000);
   });
 });
+
+describe("filter values the database would refuse", () => {
+  it("ignores a malformed id and removes unstorable characters from a search", () => {
+    const f = questionFiltersFromSearchParams({ exam: "abc", subject: "1'", q: "chest\u0000 pain" });
+    expect(f).toMatchObject({ examId: undefined, subjectId: undefined, search: "chest pain" });
+    expect(questionFiltersFromSearchParams({ q: "\u0000" }).search).toBeUndefined();
+  });
+});

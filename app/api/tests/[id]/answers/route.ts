@@ -63,7 +63,10 @@ export async function PATCH(
   const allowed = new Set((links ?? []).map((l) => l.question_id));
   const locked = new Set((revealedRes.data ?? []).map((r) => r.question_id));
 
-  const accepted = parsed.data.answers.filter(
+  // One row per question, the last entry winning: Postgres refuses an upsert
+  // that touches the same row twice, which would lose the whole batch.
+  const latest = new Map(parsed.data.answers.map((a) => [a.questionId.toLowerCase(), a]));
+  const accepted = [...latest.values()].filter(
     (a) => allowed.has(a.questionId) && !locked.has(a.questionId)
   );
 
