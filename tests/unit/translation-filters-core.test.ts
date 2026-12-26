@@ -63,3 +63,10 @@ describe("translationFiltersFromSearchParams", () => {
     expect(STALE_SCAN_LIMIT).toBe(500);
   });
 });
+
+describe("dates that don't exist", () => {
+  it("are ignored", () => {
+    expect(translationFiltersFromSearchParams({ from: "2027-02-30" }).from).toBeUndefined();
+    expect(translationFiltersFromSearchParams({ from: "2028-02-29" }).from).toBe("2028-02-29");
+  });
+});

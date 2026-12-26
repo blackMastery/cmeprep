@@ -168,6 +168,8 @@ export function stripCitation(c: RawCitation): Citation {
  * Frames are re-parsed rather than passed through because a chunk boundary can
  * land anywhere — including inside the JSON of the done frame — so the buffer
  * is split on the SSE record separator and only complete records are emitted.
+ * Every line of a record is checked: `event: done` may come before its data,
+ * and passing such a record through whole would leak the links.
  *
  * A `data:` record that does not parse is DROPPED, not forwarded. That matters
  * more than it looks: when the upstream stream dies mid-frame (a Render cold
@@ -183,6 +185,11 @@ export function stripLinks(): TransformStream<Uint8Array, Uint8Array> {
 
   /** The record to emit, or null to drop it. */
   const rewrite = (record: string): string | null => {
+    const lines = record.split(/\r\n|\r|\n/).map(rewriteLine);
+    return lines.includes(null) ? null : lines.join("\n");
+  };
+
+  const rewriteLine = (record: string): string | null => {
     // Non-data lines (SSE comments, `event:`) carry no citations.
     if (!record.startsWith("data:")) return record;
     let payload: unknown;
@@ -196,7 +203,9 @@ export function stripLinks(): TransformStream<Uint8Array, Uint8Array> {
     if (!Array.isArray(frame.citations)) return record;
     return `data: ${JSON.stringify({
       ...frame,
-      citations: (frame.citations as RawCitation[]).map(stripCitation),
+      citations: (frame.citations as (RawCitation | null)[])
+        .filter((c) => c !== null && typeof c === "object")
+        .map(stripCitation),
     })}`;
   };
 
@@ -213,7 +222,7 @@ export function stripLinks(): TransformStream<Uint8Array, Uint8Array> {
   return new TransformStream({
     transform(chunk, controller) {
       buffer += decoder.decode(chunk, { stream: true });
-      const records = buffer.split("\n\n");
+      const records = buffer.split(/\r?\n\r?\n/);
       buffer = records.pop() ?? "";
       for (const record of records) {
         if (record) emit(controller, record);

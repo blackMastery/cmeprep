@@ -38,6 +38,11 @@ export type JudgeMessage = {
   content: string;
 };
 
+/** Text that reads as a <candidate_answer> marker, in any spelling a model
+ * might honour, would end the untrusted block early. */
+const fenced = (answer: string) =>
+  answer.replace(/<(?=\s*\/?\s*candidate_answer)/gi, "‹");
+
 /**
  * The judge prompt. The student's text is UNTRUSTED input: it is fenced in
  * explicit delimiters and the system prompt orders the model to ignore any
@@ -92,7 +97,7 @@ export function buildJudgeMessages(input: {
         `Model answer:\n${input.modelAnswer}`,
         "",
         "<candidate_answer>",
-        input.answerText,
+        fenced(input.answerText),
         "</candidate_answer>",
       ].join("\n"),
     },

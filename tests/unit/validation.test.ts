@@ -619,3 +619,39 @@ describe("NGN responses", () => {
     expect(ok({ s1: Array(31).fill("c1") })).toBe(false);
   });
 });
+
+describe("safeRedirectPath and characters browsers drop", () => {
+  it.each(["/\t/evil.com", "/\n/evil.com", "/\r\\evil.com", "/\n\n/"])("refuses %j", (next) => {
+    expect(safeRedirectPath(next)).toBe("/dashboard");
+  });
+});
+
+describe("text the database can't store", () => {
+  const questionId = "11111111-1111-1111-1111-111111111111";
+
+  it("is removed, so one answer can't fail the whole autosave batch", () => {
+    const parsed = saveAnswersSchema.parse({
+      answers: [{ questionId, selectedOptionIds: [], answerText: "Naloxone\u0000 IV\ud800 😀" }],
+    });
+    expect(parsed.answers[0].answerText).toBe("Naloxone IV 😀");
+  });
+
+  it("doesn't count towards the minimum length", () => {
+    expect(fullNameSchema.safeParse("J\u0000").success).toBe(false);
+  });
+
+  it("never alters a password", () => {
+    expect(passwordSchema.parse("secret\u0000pw")).toBe("secret\u0000pw");
+  });
+});
+
+describe("days that don't exist", () => {
+  it("are refused as an end date", () => {
+    const end = (currentPeriodEnd: string) =>
+      subscriptionSchema.safeParse({
+        plan: "Annual", planId: null, examId: null, status: "active", currentPeriodEnd,
+      }).success;
+    expect(end("2027-02-30")).toBe(false);
+    expect(end("2028-02-29")).toBe(true);
+  });
+});

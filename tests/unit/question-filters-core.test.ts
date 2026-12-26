@@ -42,3 +42,11 @@ describe("escapeLike", () => {
     expect(escapeLike("plain")).toBe("plain");
   });
 });
+
+describe("parsePage on a huge number", () => {
+  it("falls back to 1 when the offset would not be an exact integer", () => {
+    expect(parsePage("1e21")).toBe(1);
+    expect(parsePage("450359962737050")).toBe(1);
+    expect(parsePage("5000")).toBe(5000);
+  });
+});

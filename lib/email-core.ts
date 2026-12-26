@@ -605,10 +605,14 @@ export function groupByUser<T extends { user_id: string }>(
   return out;
 }
 
-/** First `max` characters of a stem on one line, with an ellipsis. */
+/** First `max` characters of a stem on one line, with an ellipsis. Counted by
+ * code point: half an emoji can't be stored in the outbox payload. */
 export function stemExcerpt(stem: string, max = 90): string {
   const flat = stem.replace(/\s+/g, " ").trim();
-  return flat.length <= max ? flat : `${flat.slice(0, max - 1).trimEnd()}…`;
+  const points = [...flat];
+  return points.length <= max
+    ? flat
+    : `${points.slice(0, max - 1).join("").trimEnd()}…`;
 }
 
 // ── Delivery arithmetic ─────────────────────────────────────

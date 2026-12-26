@@ -414,3 +414,11 @@ describe("resolveRefundTargets", () => {
     });
   });
 });
+
+describe("a currency that isn't text", () => {
+  it("reads as missing instead of throwing", () => {
+    const amount = { currency_code: 840, value: "10.00" } as never;
+    expect(parseCaptureAmount(amount)).toEqual({ cents: 1000, currency: null });
+    expect(currencyMatches("USD", readRefundAmounts({ amount }))).toBe(false);
+  });
+});

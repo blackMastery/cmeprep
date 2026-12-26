@@ -5,6 +5,7 @@ import {
   type SearchParamsLike,
 } from "@/lib/admin/question-filters-core";
 import { isLanguageCode } from "@/lib/translation-core";
+import { analyticsDaySchema } from "@/lib/validation";
 
 /**
  * The filter set for /admin/translations, parsed from the query string in
@@ -31,12 +32,9 @@ export type TranslationListFilters = {
  */
 export const STALE_SCAN_LIMIT = 500;
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
+/** A day that exists: Date.parse accepts 30 February, Postgres does not. */
 function isoDate(value: string | undefined): string | undefined {
-  return value && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value))
-    ? value
-    : undefined;
+  return analyticsDaySchema.safeParse(value).data;
 }
 
 export function translationFiltersFromSearchParams(

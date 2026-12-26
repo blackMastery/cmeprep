@@ -1,3 +1,4 @@
+import { storableText } from "@/lib/storable-text";
 import { questionSchema, type QuestionInput } from "@/lib/validation";
 
 /**
@@ -363,10 +364,12 @@ export type CoercedCell = { text: string } | { cellError: string };
  * Never use exceljs's `cell.text`: it silently stringifies error cells to
  * "#N/A", formulas without cached results to "", and Dates to a
  * locale-dependent string.
+ *
+ * exceljs decodes "_x0000_" in a cell to a real NUL, hence storableText.
  */
 export function coerceCellValue(value: unknown): CoercedCell {
   if (value === null || value === undefined) return { text: "" };
-  if (typeof value === "string") return { text: value };
+  if (typeof value === "string") return { text: storableText(value) };
   if (typeof value === "number") return { text: String(value) };
   if (typeof value === "boolean") return { text: value ? "TRUE" : "FALSE" };
 
@@ -382,9 +385,11 @@ export function coerceCellValue(value: unknown): CoercedCell {
 
     if (Array.isArray(v.richText)) {
       return {
-        text: (v.richText as { text?: unknown }[])
-          .map((run) => (typeof run.text === "string" ? run.text : ""))
-          .join(""),
+        text: storableText(
+          (v.richText as { text?: unknown }[])
+            .map((run) => (typeof run?.text === "string" ? run.text : ""))
+            .join("")
+        ),
       };
     }
 
@@ -743,7 +748,10 @@ export function parseMatrix(
     let type: "mcq_single" | "mcq_multi" | "osce" = "mcq_single";
     const rawType = normalizeKey(fields.get("type") ?? "");
     if (rawType !== "") {
-      const alias = TYPE_ALIASES[rawType];
+      // Own keys only: "constructor" must read as an unknown type.
+      const alias = Object.hasOwn(TYPE_ALIASES, rawType)
+        ? TYPE_ALIASES[rawType]
+        : undefined;
       if (alias === "image") {
         // An image is orthogonal to the answer shape now: put the picture in
         // the Image column and leave Type saying how many answers are right.

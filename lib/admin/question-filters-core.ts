@@ -50,11 +50,13 @@ export function one(value: string | string[] | undefined): string | undefined {
 /**
  * A 1-based integer page, whatever the link says. Non-integers matter: a
  * fractional page becomes a fractional PostgREST offset, which PostgREST
- * rejects and the list renders as a false "nothing matches".
+ * rejects and the list renders as a false "nothing matches". So does a page
+ * so large that its offset is no longer an exact integer.
  */
 export function parsePage(value: string | undefined): number {
   const n = Math.floor(Number(value ?? 1));
-  return Number.isFinite(n) && n >= 1 ? n : 1;
+  const largestOffset = n * Math.max(...PAGE_SIZE_OPTIONS);
+  return Number.isSafeInteger(largestOffset) && n >= 1 ? n : 1;
 }
 
 /** Escape ilike wildcards so a search for "100%" matches literally. Shared

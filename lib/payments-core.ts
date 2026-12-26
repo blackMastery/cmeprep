@@ -53,7 +53,8 @@ export function parseCaptureAmount(amount: PaypalAmount): {
 } {
   return {
     cents: valueToCents(amount?.value),
-    currency: amount?.currency_code ?? null,
+    // Checked, not trusted: a non-string would throw in toUpperCase later.
+    currency: typeof amount?.currency_code === "string" ? amount.currency_code : null,
   };
 }
 

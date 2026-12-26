@@ -344,3 +344,10 @@ describe("formatting", () => {
     expect(formatDateLong("2026-09-10T03:30:00Z")).toBe("9 September 2026");
   });
 });
+
+describe("stemExcerpt", () => {
+  it("never cuts an emoji in half", () => {
+    expect(stemExcerpt("😀😀😀", 2)).toBe("😀…");
+    expect(stemExcerpt("😀a", 2)).toBe("😀a");
+  });
+});

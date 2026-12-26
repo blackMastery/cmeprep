@@ -417,3 +417,28 @@ describe("mergeTranscript", () => {
     expect(merged).toEqual([{ id: "u1", role: "user", content: "q", messageId: undefined }]);
   });
 });
+
+describe("stripLinks on records that are more than one data line", () => {
+  const link = "https://drive.google.com/file/d/SECRET/view";
+  const data = (citations: unknown[]) => `data: ${JSON.stringify({ done: true, citations })}`;
+  const cited = { n: 1, file_name: "Merck.pdf", page: 4, link, kind: "text", image_url: null };
+  const strip = (text: string) =>
+    new Response(new Response(text).body!.pipeThrough(stripLinks())).text();
+
+  it.each([
+    ["an event line first", `event: done\n${data([cited])}\n\n`],
+    ["a comment first", `: ping\n${data([cited])}\n\n`],
+    ["a spare blank line first", `\n${data([cited])}\n\n`],
+    ["CRLF line endings", `event: done\r\n${data([cited])}\r\n\r\n`],
+  ])("removes the Drive link with %s", async (_, text) => {
+    const out = await strip(text);
+    expect(out).not.toContain("SECRET");
+    expect(out).toContain("Merck.pdf");
+  });
+
+  it("skips an unreadable citation instead of ending the stream", async () => {
+    const out = await strip(`${data([null, cited])}\n\ndata: {"token":"hi"}\n\n`);
+    expect(out).toContain("Merck.pdf");
+    expect(out).toContain('"token":"hi"');
+  });
+});

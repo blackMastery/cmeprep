@@ -1006,3 +1006,17 @@ describe("parseImageUrl", () => {
     expect(parseImageUrl(value)).toBeNull();
   });
 });
+
+describe("text the database can't store", () => {
+  it("is removed from plain and rich text cells", () => {
+    expect(coerceCellValue("a\u0000b\ud800")).toEqual({ text: "ab" });
+    expect(coerceCellValue({ richText: [{ text: "a\u0000" }, { text: "😀" }] })).toEqual({ text: "a😀" });
+  });
+});
+
+describe("a type named like an object's built-in property", () => {
+  it.each(["constructor", "__proto__"])("%s is unrecognised", (type) => {
+    const { lines } = run([goodRow({ type })]);
+    expect(lines.map((l) => l.message).join()).toContain(`Type "${type}" isn't recognised`);
+  });
+});

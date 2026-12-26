@@ -8,6 +8,7 @@ import {
   REPORT_NOTE_MAX,
   REPORT_RESOLUTIONS,
 } from "@/lib/question-reports-core";
+import { storableText } from "@/lib/storable-text";
 import { isLanguageCode } from "@/lib/translation-core";
 import {
   REVIEW_RATING_MAX,
@@ -22,6 +23,10 @@ export const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 // value — so strict validation would reject IDs the database happily stores
 // (fixed-value seed ids, UUIDv7, etc). Match the database's definition.
 export const uuid = () => z.guid();
+
+/** Free text bound for the database. Use it instead of z.string(), except for
+ * passwords, which must never be altered. */
+const text = () => z.string().overwrite(storableText);
 
 /** A code from the translation registry (lib/translation-core LANGUAGES). */
 export const languageCodeSchema = z
@@ -104,7 +109,7 @@ export const saveAnswerSchema = z.object({
   questionId: uuid(),
   selectedOptionIds: z.array(uuid()).max(10),
   /** OSCE staging only; MCQ runners never send it. */
-  answerText: z.string().max(OSCE_MAX_ANSWER_CHARS).optional(),
+  answerText: text().max(OSCE_MAX_ANSWER_CHARS).optional(),
   /** NGN items only. Whether the item allows it is the route's check. */
   response: slotMapSchema.nullable().optional(),
   flagged: z.boolean().optional(),
@@ -124,14 +129,14 @@ export const saveAnswersSchema = z.object({
  */
 export const gradeAnswerSchema = z.object({
   questionId: uuid(),
-  answerText: z.string().min(1, "Type an answer").max(OSCE_MAX_ANSWER_CHARS),
+  answerText: text().min(1, "Type an answer").max(OSCE_MAX_ANSWER_CHARS),
   timeSpentSec: z.number().int().min(0).max(86_400).optional(),
 });
 
 /** POST /api/tests/[id]/report-grade — "this AI grade looks wrong". */
 export const reportGradeSchema = z.object({
   questionId: uuid(),
-  note: z.string().trim().max(1000, "Keep the note under 1000 characters").optional(),
+  note: text().trim().max(1000, "Keep the note under 1000 characters").optional(),
 });
 
 /**
@@ -145,8 +150,7 @@ export const questionReportSchema = z.object({
   category: z.enum(REPORT_CATEGORIES).optional(),
   /** The translation on screen when filed — what a 'translation' report is about. */
   language: languageCodeSchema.optional(),
-  note: z
-    .string()
+  note: text()
     .trim()
     .max(REPORT_NOTE_MAX, `Keep the note under ${REPORT_NOTE_MAX} characters`)
     .optional(),
@@ -170,7 +174,7 @@ export const withdrawQuestionReportSchema = z.object({
  */
 export const siteReviewSchema = z.object({
   rating: z.number().int().min(REVIEW_RATING_MIN).max(REVIEW_RATING_MAX),
-  body: z.string().superRefine((value, ctx) => {
+  body: text().superRefine((value, ctx) => {
     const issue = reviewBodyIssue(value);
     if (issue) ctx.addIssue({ code: "custom", message: issue });
   }),
@@ -181,8 +185,7 @@ export const siteReviewSchema = z.object({
 export const resolveQuestionReportsSchema = z.object({
   questionId: uuid(),
   resolution: z.enum(REPORT_RESOLUTIONS),
-  note: z
-    .string()
+  note: text()
     .trim()
     .max(REPORT_NOTE_MAX, `Keep the note under ${REPORT_NOTE_MAX} characters`)
     .optional(),
@@ -201,7 +204,7 @@ export const QUESTION_TYPES = [
 export const questionOptionSchema = z.object({
   /** Absent on newly added rows; present when editing an existing option. */
   id: uuid().optional(),
-  label: z.string().trim().min(1, "Every option needs text").max(500),
+  label: text().trim().min(1, "Every option needs text").max(500),
   isCorrect: z.boolean(),
 });
 
@@ -210,8 +213,8 @@ export const questionSchema = z
     subjectId: uuid(),
     type: z.enum(QUESTION_TYPES),
     difficulty: z.enum(DIFFICULTIES),
-    stem: z.string().trim().min(10, "Write the question stem"),
-    explanation: z.string().trim().min(10, "Explain the answer"),
+    stem: text().trim().min(10, "Write the question stem"),
+    explanation: text().trim().min(10, "Explain the answer"),
     imagePath: z.string().trim().min(1).max(3000).nullable().default(null),
     isPublished: z.boolean().default(false),
     // The two-option floor is per-type (superRefine): OSCE questions carry
@@ -220,8 +223,7 @@ export const questionSchema = z
       .array(questionOptionSchema)
       .max(8, "Eight options is the maximum"),
     /** OSCE only: the answer key the AI judge grades against. */
-    modelAnswer: z
-      .string()
+    modelAnswer: text()
       .trim()
       .max(10_000, "Keep the model answer under 10,000 characters")
       .default(""),
@@ -322,8 +324,8 @@ export const bulkQuestionIdsSchema = z
   .min(1, "Select at least one question");
 
 export const examSchema = z.object({
-  name: z.string().trim().min(2, "Exam name is too short").max(80),
-  code: z.string().trim().max(20, "Code is too long").optional(),
+  name: text().trim().min(2, "Exam name is too short").max(80),
+  code: text().trim().max(20, "Code is too long").optional(),
 });
 
 export const scoringProfileSchema = z.enum(["standard", "nclex"]);
@@ -337,28 +339,28 @@ export const scoringProfileSchema = z.enum(["standard", "nclex"]);
  */
 export const examDocumentSchema = z.object({
   examId: uuid(),
-  title: z.string().trim().min(2, "Give the document a title").max(140),
-  description: z.string().trim().max(500, "Description is too long").default(""),
+  title: text().trim().min(2, "Give the document a title").max(140),
+  description: text().trim().max(500, "Description is too long").default(""),
   path: z.string().min(1, "The upload didn't finish"),
-  fileName: z.string().trim().min(1).max(255),
+  fileName: text().trim().min(1).max(255),
   fileSize: z.coerce.number().int().positive(),
   contentType: z.string().min(1),
 });
 
 export const examDocumentEditSchema = z.object({
   id: uuid(),
-  title: z.string().trim().min(2, "Give the document a title").max(140),
-  description: z.string().trim().max(500, "Description is too long").default(""),
+  title: text().trim().min(2, "Give the document a title").max(140),
+  description: text().trim().max(500, "Description is too long").default(""),
 });
 
 export const specialtySchema = z.object({
   examId: uuid(),
-  name: z.string().trim().min(2, "Specialty name is too short").max(80),
+  name: text().trim().min(2, "Specialty name is too short").max(80),
 });
 
 export const subjectSchema = z.object({
   specialtyId: uuid(),
-  name: z.string().trim().min(2, "Subject name is too short").max(80),
+  name: text().trim().min(2, "Subject name is too short").max(80),
 });
 
 /**
@@ -370,12 +372,11 @@ export const subjectSchema = z.object({
  */
 // ── Case studies ────────────────────────────────────────────
 
-const caseTitle = z.string().trim().min(3, "Give the case study a title").max(200);
+const caseTitle = text().trim().min(3, "Give the case study a title").max(200);
 
 export const createCaseSchema = z.object({
   examId: uuid(),
-  ref: z
-    .string()
+  ref: text()
     .trim()
     .min(1, "Give the case study an ID, like CS-01")
     .max(40, "Keep the ID under 40 characters"),
@@ -393,8 +394,8 @@ export const saveCaseSchema = z.object({
         /** Absent on a new panel. */
         id: uuid().optional(),
         visibleFrom: z.number().int().min(1).max(6),
-        title: z.string().trim().min(1, "Every chart panel needs a title").max(200),
-        bodyMd: z.string().trim().min(1, "Every chart panel needs some text").max(20_000),
+        title: text().trim().min(1, "Every chart panel needs a title").max(200),
+        bodyMd: text().trim().min(1, "Every chart panel needs some text").max(20_000),
       })
     )
     .max(20, "Twenty chart panels is the maximum"),
@@ -454,14 +455,14 @@ export function parseFeatureLines(raw: string): string[] {
 }
 
 export const planSchema = z.object({
-  name: z.string().trim().min(2, "Plan name is too short").max(40),
+  name: text().trim().min(2, "Plan name is too short").max(40),
   // Dollars in the form, cents in the database.
   priceDollars: z.coerce
     .number()
     .min(0, "Price cannot be negative")
     .max(10000, "That price looks wrong"),
-  period: z.string().trim().min(2, "Add a billing period line").max(60),
-  description: z.string().trim().max(200, "Keep the description short"),
+  period: text().trim().min(2, "Add a billing period line").max(60),
+  description: text().trim().max(200, "Keep the description short"),
   // Optional; actions convert "" to null BEFORE parsing (coerce footgun).
   durationMonths: z.coerce
     .number()
@@ -470,13 +471,12 @@ export const planSchema = z.object({
     .max(36, "That's too long")
     .nullable(),
   features: z
-    .array(z.string().trim().min(1).max(80, "Feature lines are capped at 80 characters"))
+    .array(text().trim().min(1).max(80, "Feature lines are capped at 80 characters"))
     .max(8, "Eight feature lines at most"),
 });
 
 export const subscriptionSchema = z.object({
-  plan: z
-    .string()
+  plan: text()
     .trim()
     .min(2, "Plan name is too short")
     .max(40, "Plan name is too long"),
@@ -490,10 +490,8 @@ export const subscriptionSchema = z.object({
   status: z.enum(SUB_STATUSES),
   // <input type="date"> value; the action converts to `${d}T23:59:59Z` —
   // end-of-day UTC so the chosen date is the last day WITH access.
-  currentPeriodEnd: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick an end date")
-    .refine((d) => !Number.isNaN(Date.parse(d)), "Invalid date"),
+  // iso.date, not Date.parse: that accepts 30 February, which Postgres refuses.
+  currentPeriodEnd: z.iso.date("Pick an end date"),
 });
 
 /** POST /api/paypal/orders — the amount comes from the DB, never the body. */
@@ -512,11 +510,15 @@ export const createPaypalOrderSchema = z.object({
  * A bare `startsWith("/")` check is not enough: "//evil.com" passes it, and
  * browsers resolve a protocol-relative Location straight off the site. Also
  * rejects "/\evil.com", which some browsers normalise to the same thing.
+ * Browsers also drop tabs and newlines, so "/<tab>/evil.com" is "//evil.com"
+ * once followed: the last check asks the URL parser where it really leads.
  */
 export function safeRedirectPath(next: unknown, fallback = "/dashboard"): string {
   if (typeof next !== "string" || next === "") return fallback;
   if (!next.startsWith("/")) return fallback;
   if (next.startsWith("//") || next.startsWith("/\\")) return fallback;
+  const site = "https://site.invalid";
+  if (!URL.canParse(next, site) || new URL(next, site).origin !== site) return fallback;
   return next;
 }
 
@@ -561,15 +563,13 @@ export const CONTACT_SUBJECTS = [
  * a UX nicety.
  */
 export const contactSchema = z.object({
-  name: z
-    .string()
+  name: text()
     .trim()
     .min(2, "Enter your name")
     .max(120, "That name is too long"),
   email: emailSchema,
   subject: z.enum(CONTACT_SUBJECTS, { message: "Pick a subject" }),
-  body: z
-    .string()
+  body: text()
     .trim()
     .min(20, "Tell us a little more — 20 characters at least")
     .max(4000, "Keep it under 4000 characters"),
@@ -586,15 +586,13 @@ export const passwordSchema = z
 export const ORG_MEMBER_ROLES = ["member", "admin"] as const;
 export const orgMemberRoleSchema = z.enum(ORG_MEMBER_ROLES);
 
-export const orgNameSchema = z
-  .string()
+export const orgNameSchema = text()
   .trim()
   .min(2, "Enter your organisation's name")
   .max(120, "Keep the name under 120 characters");
 
 /** Bounds mirror the org_departments name check constraint (2–80). */
-export const orgDepartmentNameSchema = z
-  .string()
+export const orgDepartmentNameSchema = text()
   .trim()
   .min(2, "Give the department a name")
   .max(80, "Keep the name under 80 characters");
@@ -615,12 +613,11 @@ export const createOrgPaypalOrderSchema = z.object({
  */
 export const orgAssignmentSchema = z
   .object({
-    title: z
-      .string()
+    title: text()
       .trim()
       .min(2, "Give the assignment a title")
       .max(140, "Keep the title under 140 characters"),
-    description: z.string().trim().max(2000, "Too long").default(""),
+    description: text().trim().max(2000, "Too long").default(""),
     examId: uuid(),
     subjectIds: z.array(uuid()).min(1, "Choose at least one subject"),
     difficulty: z.enum([...DIFFICULTIES, "mixed"]).default("mixed"),
@@ -630,9 +627,7 @@ export const orgAssignmentSchema = z
     // "" into 0 — the action must map "" → undefined BEFORE parsing, per the
     // trialsLimitSchema convention above.
     durationMin: z.coerce.number().int().min(5).max(240).optional(),
-    dueDate: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a due date"),
+    dueDate: z.iso.date("Pick a due date"),
     audience: z.enum(["all", "selected", "department"]),
     targetIds: z.array(uuid()).default([]),
     // Required exactly when audience='department' — that rule lives in the
@@ -688,16 +683,14 @@ export const COURSE_LESSON_KINDS = [
 ] as const;
 
 export const courseMetaSchema = z.object({
-  title: z
-    .string()
+  title: text()
     .trim()
     .min(2, "Give the course a title")
     .max(140, "Keep the title under 140 characters"),
-  description: z.string().trim().max(2000, "Keep the description under 2000 characters"),
+  description: text().trim().max(2000, "Keep the description under 2000 characters"),
 });
 
-export const courseModuleTitleSchema = z
-  .string()
+export const courseModuleTitleSchema = text()
   .trim()
   .min(2, "Give the module a title")
   .max(140, "Keep the title under 140 characters");
@@ -708,13 +701,12 @@ export const courseModuleTitleSchema = z
  * course_lessons CHECK constraints restate in SQL.
  */
 export const courseLessonSchema = z.object({
-  title: z
-    .string()
+  title: text()
     .trim()
     .min(2, "Give the lesson a title")
     .max(140, "Keep the title under 140 characters"),
   kind: z.enum(COURSE_LESSON_KINDS),
-  bodyMd: z.string().max(40_000, "Lesson text is capped at 40,000 characters"),
+  bodyMd: text().max(40_000, "Lesson text is capped at 40,000 characters"),
   /** Actions map "" → null BEFORE parsing (z.coerce turns "" into 0). */
   passPct: z.coerce
     .number()
@@ -728,13 +720,11 @@ export const courseLessonSchema = z.object({
 
 export const courseQuestionSchema = z
   .object({
-    promptMd: z
-      .string()
+    promptMd: text()
       .trim()
       .min(3, "Write the question")
       .max(4000, "Keep the question under 4000 characters"),
-    explanationMd: z
-      .string()
+    explanationMd: text()
       .trim()
       .max(4000, "Keep the explanation under 4000 characters"),
     options: z
@@ -742,7 +732,7 @@ export const courseQuestionSchema = z
         z.object({
           /** Absent on newly added rows; present when editing existing. */
           id: uuid().optional(),
-          label: z.string().trim().min(1, "Every option needs text").max(500),
+          label: text().trim().min(1, "Every option needs text").max(500),
           isCorrect: z.boolean(),
         })
       )
@@ -781,8 +771,7 @@ export const courseQuizSubmitSchema = z.object({
     .max(200),
 });
 
-export const fullNameSchema = z
-  .string()
+export const fullNameSchema = text()
   .trim()
   .min(2, "Enter your full name")
   .max(120, "That name is too long");
@@ -795,8 +784,7 @@ export const fullNameSchema = z
  * to match the column CHECK; the certificate shrinks type to fit, but a name
  * longer than this cannot be set at all.
  */
-export const credentialNameSchema = z
-  .string()
+export const credentialNameSchema = text()
   .trim()
   .min(2, "Enter the name for your certificate")
   .max(80, "That name is too long for a certificate");
@@ -863,7 +851,7 @@ export const planGoalSchema = z.discriminatedUnion("type", [
     type: z.literal("focus_sessions"),
     subjectId: uuid(),
     /** Snapshotted so history renders correctly after subject renames. */
-    subjectName: z.string().min(1).max(80),
+    subjectName: text().min(1).max(80),
     reason: z.enum(["coverage_gap", "weak_subject"]),
     sessions: z.number().int().min(1).max(10),
     questionsPerSession: z.number().int().min(5).max(100),
@@ -905,7 +893,7 @@ export const analyticsDaySchema = z.iso.date();
  * tutor service's own ChatRequest, so an over-long question is a 400 here
  * rather than a 422 from a service the student never sees. */
 export const tutorAskSchema = z.object({
-  question: z.string().min(1).max(TUTOR_MAX_QUESTION_CHARS),
+  question: text().min(1).max(TUTOR_MAX_QUESTION_CHARS),
 });
 
 export const TUTOR_RATINGS = ["up", "down"] as const;
@@ -919,5 +907,5 @@ export const tutorFeedbackSchema = z.object({
   rating: z.enum(TUTOR_RATINGS),
   // Empty string means "no note": the dialog can be submitted untouched, and
   // that must not overwrite a note left on an earlier pass with "".
-  note: z.string().trim().max(1000).optional(),
+  note: text().trim().max(1000).optional(),
 });

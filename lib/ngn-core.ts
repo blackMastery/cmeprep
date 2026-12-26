@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { storableText } from "@/lib/storable-text";
+
 /**
  * The Next Generation NCLEX formats: content shapes, limits, and what a
  * legal response looks like. Pure and safe for Client Components: it holds
@@ -56,11 +58,12 @@ const id = z
   .string()
   .max(MAX_ID_LENGTH)
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/, "Ids are short letters-and-digits codes");
-const label = z.string().trim().min(1, "Every choice needs text").max(500, "Keep each choice under 500 characters");
+const text = () => z.string().overwrite(storableText);
+const label = text().trim().min(1, "Every choice needs text").max(500, "Keep each choice under 500 characters");
 const choice = z.object({ id, label });
 const choices = z.array(choice).min(2, "Add at least two choices").max(MAX_PICKS_PER_SLOT, "That is too many choices for one list");
-const template = z.string().trim().min(1, "Write the sentence with its blanks").max(4000, "The sentence is too long");
-const exhibitMd = z.string().trim().min(1).max(20_000, "The patient chart is too long").optional();
+const template = text().trim().min(1, "Write the sentence with its blanks").max(4000, "The sentence is too long");
+const exhibitMd = text().trim().min(1).max(20_000, "The patient chart is too long").optional();
 
 const contentShape = z.discriminatedUnion("format", [
   z.object({
@@ -71,7 +74,7 @@ const contentShape = z.discriminatedUnion("format", [
         z.object({
           // An id marks the segment as one the student can highlight.
           segments: z
-            .array(z.object({ text: z.string().min(1).max(4000, "A paragraph is too long"), id: id.optional() }))
+            .array(z.object({ text: text().min(1).max(4000, "A paragraph is too long"), id: id.optional() }))
             .min(1)
             .max(100, "Mark fewer phrases in one paragraph"),
         })
@@ -95,7 +98,7 @@ const contentShape = z.discriminatedUnion("format", [
     format: z.literal("dragdrop"),
     exhibitMd,
     template,
-    banks: z.array(z.object({ id, label: z.string().trim().max(200), choices })).min(1).max(6),
+    banks: z.array(z.object({ id, label: text().trim().max(200), choices })).min(1).max(6),
     slots: z.array(z.object({ id, bankId: id })).min(1).max(MAX_SLOTS),
   }),
   z.object({
@@ -113,8 +116,7 @@ const contentShape = z.discriminatedUnion("format", [
   z.object({
     format: z.literal("numeric"),
     exhibitMd,
-    unit: z
-      .string()
+    unit: text()
       .trim()
       .min(1, "Say what unit the answer is in, like mL/hr")
       .max(40, "Keep the unit under 40 characters"),

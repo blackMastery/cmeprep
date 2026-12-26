@@ -386,7 +386,9 @@ export function buildTranslationMessages(
     },
     null,
     2
-  );
+    // Question text must not be able to close its own markers. The escape is
+    // the same JSON value, so nothing the model reads as text changes.
+  ).replace(/<(?=\s*\/?\s*question_json)/gi, "\\u003c");
 
   return [
     { role: "system", content: system },

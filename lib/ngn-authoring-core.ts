@@ -88,6 +88,14 @@ export function parseHighlightMarkup(
   return { ok: true, blocks, key: { text: correct } };
 }
 
+/** A plain phrase as a mark. Spaces are trimmed on reading, so one keeps a
+ * phrase's own "*" from marking it correct, and its brackets from joining the
+ * mark's. */
+const plainMark = (text: string) =>
+  `[[${/^[*[]/.test(text) ? " " : ""}${text}${text.endsWith("]") ? " " : ""}]]`;
+
+const correctMark = (text: string) => `[[*${text}${text.endsWith("]") ? " " : ""}]]`;
+
 export function highlightMarkup(
   content: NgnContentOf<"highlight">,
   key: SlotMap
@@ -97,7 +105,7 @@ export function highlightMarkup(
     .map((block) =>
       block.segments
         .map((s) =>
-          s.id ? `[[${correct.includes(s.id) ? "*" : ""}${s.text}]]` : s.text
+          s.id ? (correct.includes(s.id) ? correctMark(s.text) : plainMark(s.text)) : s.text
         )
         .join("")
     )
