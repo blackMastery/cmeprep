@@ -49,3 +49,6 @@ yarn-error.log*
 next-env.d.ts
 .claude/agent-memory/code-reviewer/MEMORY.md
 .claude/agent-memory/code-reviewer/review-heuristics.md
+
+# walkthrough recordings and the spreadsheets made for them
+/scripts/walkthrough/out/
