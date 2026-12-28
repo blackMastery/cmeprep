@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Loader2,
 } from "lucide-react";
+import { toast } from "sonner";
 import { isAnswered, type SlotMap } from "@/lib/ngn-core";
 import type { TakeState } from "@/lib/tests";
 import type { OpenReport } from "@/lib/question-reports";
@@ -44,6 +45,10 @@ import { useAnswerAutosave } from "@/components/test/use-answer-autosave";
 import { ReportQuestionTap } from "@/components/report-question";
 
 const LETTERS = "ABCDEFGH".split("");
+
+/** How long to keep trying to save once time is up. With one save's timeout on
+ * top it still ends inside the server's 30s grace (SUBMIT_GRACE_SEC). */
+const EXPIRY_SAVE_MS = 15_000;
 
 /** The timed exam runner. Tutor sessions render TutorRunner instead. */
 export function TestRunner({
@@ -197,24 +202,51 @@ export function TestRunner({
     [questions.length]
   );
 
-  const submit = useCallback(async () => {
-    setSubmitting(true);
-    cancelPendingFlush();
-    await flush();
+  const postSubmit = useCallback(async (): Promise<boolean> => {
     try {
       const res = await fetch(`/api/tests/${test.id}/submit`, {
         method: "POST",
       });
-      if (!res.ok && res.status !== 409) throw new Error(String(res.status));
+      return res.ok || res.status === 409;
     } catch {
-      // Fall through: the results page finalizes an expired test anyway.
+      return false;
+    }
+  }, [test.id]);
+
+  const submit = useCallback(async () => {
+    setSubmitting(true);
+    cancelPendingFlush();
+    // Submitting is final and scores what the server holds, so an answer
+    // that didn't save would be marked blank. Stay here instead.
+    if (!(await flush())) {
+      toast.error(
+        "Your latest answers aren't saved yet, so the test wasn't submitted. Check your connection and try again."
+      );
+      setSubmitting(false);
+      return;
+    }
+    if (!(await postSubmit())) {
+      toast.error("Could not submit your test. Try again.");
+      setSubmitting(false);
+      return;
     }
     router.replace(`/tests/${test.id}/results`);
-  }, [cancelPendingFlush, flush, router, test.id]);
+  }, [cancelPendingFlush, flush, postSubmit, router, test.id]);
 
-  const handleExpire = useCallback(() => {
-    if (!submitting) void submit();
-  }, [submit, submitting]);
+  const handleExpire = useCallback(async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    cancelPendingFlush();
+    // Out of time there is no going back to the test: keep trying to save
+    // while the server still accepts answers, then submit what it has.
+    const giveUpAt = Date.now() + EXPIRY_SAVE_MS;
+    while (!(await flush()) && Date.now() < giveUpAt) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    // If this fails, the results page finalizes an expired test anyway.
+    await postSubmit();
+    router.replace(`/tests/${test.id}/results`);
+  }, [cancelPendingFlush, flush, postSubmit, router, submitting, test.id]);
 
   // ── Keyboard navigation
   useEffect(() => {
@@ -222,6 +254,8 @@ export function TestRunner({
       const target = e.target as HTMLElement | null;
       // Radios and selects included: they use letters and arrows themselves.
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      // Ctrl/Cmd+C is copy, not option C.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === "ArrowRight") go(index + 1);
       else if (e.key === "ArrowLeft") go(index - 1);

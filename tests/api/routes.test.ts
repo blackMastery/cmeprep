@@ -116,6 +116,7 @@ const text = "Some ordinary text of a fair length";
 const ROUTES: [method: string, path: string, who: Person, kind: "exam" | "tutor" | "osce", sample: unknown, allowed?: number[]][] = [
   ["POST", "/api/tests", student, "exam", { examId, subjectIds: [subjectId], numQuestions: 5, durationMin: 30, mode: "exam", language: null }],
   ["PATCH", "/api/tests/:test/answers", student, "exam", { answers: [{ questionId: questions[0].id, selectedOptionIds: [questions[0].options[0]], response: null, flagged: true, timeSpentSec: 3 }] }],
+  ["POST", "/api/tests/:test/answers", student, "exam", { answers: [{ questionId: questions[0].id, selectedOptionIds: [questions[0].options[0]] }] }],
   ["PATCH", "/api/tests/:test/answers", student, "osce", { answers: [{ questionId: osce[0].id, selectedOptionIds: [], answerText: text }] }],
   ["POST", "/api/tests/:test/reveal", student, "tutor", { questionId: questions[0].id, selectedOptionIds: [questions[0].options[0]], timeSpentSec: 3 }],
   // 502 is this route's own "try again" when the judge's reply is unusable.
@@ -208,6 +209,7 @@ describe("fuzz: ids and query strings", () => {
   it("any id in a path is answered", async () => {
     const paths = fc.constantFrom<[Person, string, string]>(
       [student, "PATCH", "/api/tests/:id/answers"],
+      [student, "POST", "/api/tests/:id/answers"],
       [student, "POST", "/api/tests/:id/submit"],
       [student, "GET", "/api/exams/documents/:id"],
       [student, "GET", "/api/cme/certificates/:id"],

@@ -1,11 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  createSaveQueue,
+  readSaveReply,
+  type SendResult,
+} from "@/lib/autosave-core";
 import type { SlotMap } from "@/lib/ngn-core";
 import type { TakeQuestion } from "@/lib/tests";
 import type { SaveState } from "@/components/test/autosave-indicator";
 
 const AUTOSAVE_DEBOUNCE_MS = 800;
+const RETRY_MS = 5_000;
+const SAVE_TIMEOUT_MS = 10_000;
 
 export type LocalAnswer = {
   selected: string[];
@@ -21,8 +28,8 @@ export type LocalAnswer = {
 /**
  * The staged-answer machinery shared by the exam, tutor and OSCE runners:
  * local answer state, the debounced PATCH autosave, and the pagehide beacon
- * flush. Extracted from TestRunner verbatim — behavior must not drift, all
- * runners depend on its exact save semantics.
+ * flush. The queue itself (one save at a time, what counts as saved) is in
+ * lib/autosave-core.ts. All runners depend on its exact save semantics.
  */
 export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
   const [answers, setAnswers] = useState<Map<string, LocalAnswer>>(() => {
@@ -40,10 +47,11 @@ export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
 
   const [saveState, setSaveState] = useState<SaveState>("idle");
 
-  const dirtyRef = useRef<Set<string>>(new Set());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timeSpent = useRef<Map<string, number>>(new Map());
+  const mountedRef = useRef(false);
+  // Set in an effect below: flush can't name itself for its own retry.
+  const flushRef = useRef<() => Promise<boolean>>(async () => false);
 
   /** Start of the current, not-yet-banked stint on the displayed question. */
   const stintStartedAtRef = useRef<number>(0);
@@ -108,45 +116,56 @@ export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
     []
   );
 
-  const flush = useCallback(async () => {
-    const ids = [...dirtyRef.current];
-    if (ids.length === 0) return;
-    dirtyRef.current.clear();
+  const [queue] = useState(() => createSaveQueue(setSaveState));
 
-    const payload = buildPayload(ids);
-    if (payload.answers.length === 0) return;
-
-    setSaveState("saving");
-    try {
+  const send = useCallback(
+    async (ids: string[]): Promise<SendResult> => {
+      const payload = buildPayload(ids);
+      if (payload.answers.length === 0) return "saved";
       const res = await fetch(`/api/tests/${testId}/answers`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
+        // Later saves and the submit wait for this one, so it can't hang.
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(String(res.status));
-      setSaveState("saved");
+      return readSaveReply(res.status, await res.json().catch(() => null));
+    },
+    [buildPayload, testId]
+  );
 
-      // Fade the confirmation back out; cleared on unmount below.
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
-      savedTimerRef.current = setTimeout(
-        () => setSaveState((s) => (s === "saved" ? "idle" : s)),
-        2500
-      );
-    } catch {
-      // Put them back so the next tick retries.
-      ids.forEach((id) => dirtyRef.current.add(id));
-      setSaveState("error");
+  // Fade the confirmation back out.
+  useEffect(() => {
+    if (saveState !== "saved") return;
+    const timer = setTimeout(() => setSaveState("idle"), 2500);
+    return () => clearTimeout(timer);
+  }, [saveState]);
+
+  /**
+   * Save everything outstanding, waiting for a save already on its way.
+   * Resolves to false when something is still unsaved: check it before
+   * submitting or leaving. Tries again by itself after a failure.
+   */
+  const flush = useCallback(async (): Promise<boolean> => {
+    const saved = await queue.flush(send);
+    if (!saved && mountedRef.current) {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => void flushRef.current(), RETRY_MS);
     }
-  }, [buildPayload, testId]);
+    return saved;
+  }, [queue, send]);
+  useEffect(() => {
+    flushRef.current = flush;
+  }, [flush]);
 
   const scheduleSave = useCallback(
     (questionId: string) => {
-      dirtyRef.current.add(questionId);
+      queue.mark(questionId);
       setSaveState("saving");
       if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(flush, AUTOSAVE_DEBOUNCE_MS);
+      timerRef.current = setTimeout(() => void flush(), AUTOSAVE_DEBOUNCE_MS);
     },
-    [flush]
+    [flush, queue]
   );
 
   /** Stop the debounce timer (before an explicit flush, e.g. submit). */
@@ -162,39 +181,51 @@ export function useAnswerAutosave(testId: string, questions: TakeQuestion[]) {
    * orphaned with no retry path.
    */
   const markClean = useCallback((questionId: string) => {
-    dirtyRef.current.delete(questionId);
+    queue.clean(questionId);
     // scheduleSave already flipped the indicator to "saving"; if this was
     // the only dirty question, the debounced flush will no-op and nothing
     // else would ever resolve the state — it would read "Saving…" forever.
-    if (dirtyRef.current.size === 0) {
+    if (queue.unsaved().length === 0) {
       setSaveState((s) => (s === "saving" ? "idle" : s));
     }
-  }, []);
+  }, [queue]);
 
   // Don't leave timers running after the test screen goes away.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (timerRef.current) clearTimeout(timerRef.current);
-      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     };
   }, []);
 
   // ── Flush pending work when the page goes away (tab close, phone lock).
   useEffect(() => {
     const onHide = () => {
-      const ids = [...dirtyRef.current];
+      // Saves in flight too: the browser may cancel them with the page.
+      const ids = queue.unsaved();
       if (ids.length === 0) return;
       const payload = buildPayload(ids);
       if (payload.answers.length === 0) return;
-      // sendBeacon survives unload where fetch may not.
+      // sendBeacon survives unload where fetch may not. It can only POST,
+      // which the route accepts for this alone.
       navigator.sendBeacon?.(
         `/api/tests/${testId}/answers?beacon=1`,
         new Blob([JSON.stringify(payload)], { type: "application/json" })
       );
     };
-    document.addEventListener("pagehide", onHide);
-    return () => document.removeEventListener("pagehide", onHide);
-  }, [buildPayload, testId]);
+    // Phones often drop a hidden page without ever firing pagehide.
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") onHide();
+    };
+    // On window: pagehide never reaches a listener on document.
+    window.addEventListener("pagehide", onHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [buildPayload, queue, testId]);
 
   return {
     answers,

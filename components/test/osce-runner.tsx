@@ -341,7 +341,10 @@ export function OsceRunner({
 
   const saveAndExit = useCallback(async () => {
     cancelPendingFlush();
-    await flush();
+    if (!(await flush())) {
+      toast.error("Your latest answer isn't saved yet. Check your connection and try again.");
+      return;
+    }
     router.push("/dashboard");
   }, [cancelPendingFlush, flush, router]);
 
@@ -352,6 +355,8 @@ export function OsceRunner({
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
+      // Ctrl/Cmd+F is find, not a flag.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === "ArrowRight") step(1);
       else if (e.key === "ArrowLeft") step(-1);

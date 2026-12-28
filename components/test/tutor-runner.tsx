@@ -372,7 +372,10 @@ export function TutorRunner({
 
   const saveAndExit = useCallback(async () => {
     cancelPendingFlush();
-    await flush();
+    if (!(await flush())) {
+      toast.error("Your latest answer isn't saved yet. Check your connection and try again.");
+      return;
+    }
     router.push("/dashboard");
   }, [cancelPendingFlush, flush, router]);
 
@@ -382,6 +385,8 @@ export function TutorRunner({
       const target = e.target as HTMLElement | null;
       // Radios and selects included: they use letters and arrows themselves.
       if (target && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) return;
+      // Ctrl/Cmd+C is copy, not option C.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key === "ArrowRight") step(1);
       else if (e.key === "ArrowLeft") step(-1);

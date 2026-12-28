@@ -620,26 +620,37 @@ export async function finalizeTest(
   const osce = test.mode === "osce";
   const revealedOnly = tutor || osce;
 
-  const [{ data: links }, { data: allStaged }, { data: revealAttempts }] =
-    await Promise.all([
-      // option_order is needed, not just question_id — see correctOptionsInTest.
-      admin
-        .from("test_questions")
-        .select("question_id, option_order, ngn_version")
-        .eq("test_id", testId),
-      admin
-        .from("test_answers")
-        .select(
-          "question_id, selected_option_ids, response, time_spent_sec, revealed_at"
-        )
-        .eq("test_id", testId),
-      revealedOnly
-        ? admin
-            .from("attempts")
-            .select("question_id, selected_option_ids, response, is_correct")
-            .eq("test_id", testId)
-        : Promise.resolve({ data: null }),
-    ]);
+  const [
+    { data: links, error: linksError },
+    { data: allStaged, error: stagedError },
+    { data: revealAttempts, error: revealError },
+  ] = await Promise.all([
+    // option_order is needed, not just question_id — see correctOptionsInTest.
+    admin
+      .from("test_questions")
+      .select("question_id, option_order, ngn_version")
+      .eq("test_id", testId),
+    admin
+      .from("test_answers")
+      .select(
+        "question_id, selected_option_ids, response, time_spent_sec, revealed_at"
+      )
+      .eq("test_id", testId),
+    revealedOnly
+      ? admin
+          .from("attempts")
+          .select("question_id, selected_option_ids, response, is_correct")
+          .eq("test_id", testId)
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  // Scoring is final. A failed read here looks the same as a paper with no
+  // answers, and would be recorded as one.
+  const readError = linksError ?? stagedError ?? revealError;
+  if (readError) {
+    throw new Error(
+      `Failed to load the answers for test ${testId}: ${readError.message}`
+    );
+  }
 
   // Tutor/OSCE: only REVEALED answers exist as far as scoring is concerned.
   // An unrevealed staged row is an in-flight selection (or un-checked typed

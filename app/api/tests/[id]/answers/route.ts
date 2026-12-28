@@ -73,8 +73,8 @@ export async function PATCH(
   // NGN responses are checked against the item as dealt, so an over-picked
   // slot is refused here rather than scored as blank at the end. The item is
   // only read when the batch holds one. One refused answer never costs the
-  // others: the client resends the whole batch until it is accepted, so
-  // refusing it all would stop every later answer from being saved.
+  // others: refusing the whole batch would lose good answers with it. The
+  // `saved` count in the reply tells the client the rest were kept.
   const answered = new Map(accepted.map((a) => [a.questionId, a.response]));
   const ngnLinks = (links ?? []).filter(
     (l) => l.ngn_version !== null && answered.has(l.question_id)
@@ -143,3 +143,6 @@ export async function PATCH(
 
   return NextResponse.json({ saved: rows.length, at: new Date().toISOString() });
 }
+
+/** The same save, sent as the page closes: navigator.sendBeacon can only POST. */
+export const POST = PATCH;
