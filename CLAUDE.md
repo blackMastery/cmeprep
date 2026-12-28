@@ -310,3 +310,12 @@ preview and commit cannot drift; `IMPORT_ROW_CAP`, `CHUNK_SIZE` and the routes'
   comment or explain why the constraint no longer holds.
 - Image domains are allow-listed narrowly in `next.config.ts`; adding a remote
   image source means editing `remotePatterns`.
+
+
+
+
+Project notes: ~/Documents/kcbrain/kcvault/projects/cmeprep
+- Read overview.md and the latest note in sessions/ before starting.
+- Check decisions/ before proposing architecture changes.
+- Record significant decisions in decisions/.
+- At the end of a session, write a handoff note in sessions/.
