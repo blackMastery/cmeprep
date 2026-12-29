@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 
 const IN_APP_STATS = [
-  { value: "1,000", label: "Multiple Choice Questions from past papers and intern recalls" },
+  { value: "1,000", label: "Multiple Choice Questions from past papers" },
   { value: "10", label: "OSCE (Objective Structured Clinical Examination) stations" },
   { value: "2", label: "Question bank updated after exams, twice a year" },
 ];

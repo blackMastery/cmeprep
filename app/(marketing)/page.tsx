@@ -499,9 +499,9 @@ export default async function MarketingPage() {
                     Org accounts, SSO, private question banks and shared
                     analytics for hospitals, schools and training programs.
                   </p>
-                  <p className="mt-2 text-xs font-medium tracking-wide text-gold uppercase">
+                  {/* <p className="mt-2 text-xs font-medium tracking-wide text-gold uppercase">
                     Coming soon
-                  </p>
+                  </p> */}
                 </div>
               </div>
               <Button
