@@ -172,7 +172,11 @@ export type AuditAction =
   // admin can make to the outbox.
   | "email.retry"
   | "email.run"
-  | "email.test";
+  | "email.test"
+  // Site copy, policies and contact details (/admin/settings). meta carries
+  // the page key, the new version and which fields changed; the text itself
+  // is in site_content_versions, which keeps every version.
+  | "site_content.update";
 
 /**
  * Append an admin action to `audit_logs`.

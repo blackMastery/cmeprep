@@ -14,7 +14,8 @@ import {
   safeRedirectPath,
   signUpAgreementSchema,
 } from "@/lib/validation";
-import { TERMS_LAST_UPDATED } from "@/lib/site";
+import { loadStoredContent } from "@/lib/site-content";
+import { termsVersion } from "@/lib/site-content-core";
 
 /**
  * Non-secret fields echoed back on failure.
@@ -114,6 +115,19 @@ export async function register(
     };
   }
 
+  // Which terms they are agreeing to. No account without it: a record that
+  // names the wrong version is worse than asking them to try again.
+  const terms = await loadStoredContent("terms").catch((error) => {
+    console.error("terms_version_read_failed", { error });
+    return null;
+  });
+  if (!terms) {
+    return {
+      error: "Could not create your account. Please try again in a moment.",
+      values: typed(formData, "email", "fullName", "agreement"),
+    };
+  }
+
   const supabase = await createClient();
   const { error } = await supabase.auth.signUp({
     email: parsed.data.email,
@@ -124,7 +138,7 @@ export async function register(
         // The record of what was agreed and when. Google sign-ups have no
         // equivalent: they agree by continuing past the notice on the button.
         terms_accepted_at: new Date().toISOString(),
-        terms_version: TERMS_LAST_UPDATED,
+        terms_version: termsVersion(terms.version, terms.savedAt),
       },
       emailRedirectTo: `${await siteUrl()}/auth/confirm`,
     },

@@ -1,22 +1,12 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  Bookmark,
-  BookOpen,
-  Building2,
-  Check,
-  Lightbulb,
-  LineChart,
-  SlidersHorizontal,
-  Sparkles,
-  Stethoscope,
-  Target,
-  Timer,
-} from "lucide-react";
+import { Building2, Check, Sparkles } from "lucide-react";
 import { NCLEX_NOTICE } from "@/lib/catalog-core";
 import { cn } from "@/lib/utils";
 import { HERO_IMAGE, unsplashUrl } from "@/lib/marketing-images";
 import { Button } from "@/components/ui/button";
+import { FeatureIcon } from "@/components/marketing/content-icons";
 import { Logo } from "@/components/brand/logo";
 import { PhoneMockup } from "@/components/marketing/phone-mockup";
 import { SocialLinks } from "@/components/marketing/social-links";
@@ -36,27 +26,14 @@ import {
 import { listEnabledLanguageCodes } from "@/lib/translations";
 import { languageByCode } from "@/lib/translation-core";
 import { priceLabel } from "@/lib/format";
-import { TUTOR_DAILY_CAP, TUTOR_TRIAL_ALLOWANCE } from "@/lib/tutor-core";
+import { OG_IMAGE, SITE_NAME, SITE_TAGLINE, TWITTER_IMAGE } from "@/lib/site";
+import { getContact, getSiteContent } from "@/lib/site-content";
 
-function stats(startingPrice: string | null) {
-  return [
-    {
-      value: "700+",
-      label: "Doctors",
-      note: "using the cmeqbank.com study group",
-      // The study groups live on WhatsApp/Facebook, so this tile is where a
-      // visitor expects to find the way in.
-      social: true,
-    },
-    {
-      value: "UNLIMITED",
-      label: "Questions answered",
-      note: "with the AI tutor",
-    },
-    startingPrice
-      ? { value: startingPrice, label: "starting plans", note: "subscribe today!" }
-      : { value: "FREE", label: "to start", note: "sign up today!" },
-  ];
+/** The last tile. Computed, so it always matches the plans further down. */
+function priceStat(startingPrice: string | null) {
+  return startingPrice
+    ? { value: startingPrice, label: "starting plans", note: "subscribe today!" }
+    : { value: "FREE", label: "to start", note: "sign up today!" };
 }
 
 /** Local files under public/images — no remotePatterns entry needed. */
@@ -75,85 +52,38 @@ const RECOGNITION = [
   },
 ];
 
-const FEATURES = [
-  {
-    icon: SlidersHorizontal,
-    title: "Build any test",
-    body: "Pick your subjects, question count, difficulty and time limit. A ten-question drill on Cardiology, or a full paper across every subject.",
-  },
-  {
-    icon: Timer,
-    title: "Timed mock exams",
-    body: "Sit under real exam conditions. The clock runs on our servers, so refreshing or closing your laptop never buys extra time — and never loses an answer.",
-  },
-  {
-    icon: Lightbulb,
-    title: "Tutor mode",
-    body: "Untimed practice that grades each question the moment you answer and shows the explanation right there — so you learn as you go, not after the paper.",
-  },
-  {
-    icon: Sparkles,
-    title: "AI tutor",
-    body: "Ask anything, any time. The tutor answers from curated course materials, cites the file and page it used, and says so when a topic isn't covered instead of guessing.",
-  },
-  {
-    icon: Stethoscope,
-    title: "AI-graded OSCE stations",
-    body: "Write your answer to a station in your own words. An AI examiner marks it against the model answer in seconds, then shows you the model answer to learn from.",
-  },
-  {
-    icon: BookOpen,
-    title: "Explanations that teach",
-    body: "Every question carries a written explanation, not just a correct letter. Review your wrong answers and understand why the right one is right.",
-  },
-  {
-    icon: Target,
-    title: "Know your weak areas",
-    body: "Per-subject accuracy after every paper, and a dashboard that surfaces your lowest-scoring subjects — so your last weeks go where they count.",
-  },
-  {
-    icon: LineChart,
-    title: "Track every attempt",
-    body: "Questions attempted, running accuracy, day streak and a full history of past papers, all updated the moment you submit.",
-  },
-  {
-    icon: Bookmark,
-    title: "Bookmarks & notes",
-    body: "Bookmark the questions that caught you out and keep your own notes on any of them, so they're one click away in your last week.",
-  },
-];
+const HOME_TITLE = `${SITE_NAME} — ${SITE_TAGLINE}`;
+const CARD = { width: 1200, height: 630, type: "image/png", alt: HOME_TITLE };
 
-/** Why the tutor is worth asking — every line here is a rule the product
- * actually enforces (README "AI tutor", lib/tutor-core.ts). The allowances
- * are imported rather than typed so the page can't promise more than the
- * proxy route grants. */
-const TUTOR_POINTS = [
-  "Every answer cites its sources — the file and the page — so you can check it against your own copy.",
-  "If the materials don't cover something, it says so. No confident guesses, no invented doses.",
-  "Ask follow-ups. Your conversation is saved, so you can pick up tomorrow where you left off tonight.",
-  "Rate any answer good or bad — feedback goes straight to our content team.",
-  `${TUTOR_TRIAL_ALLOWANCE} questions free on trial, then ${TUTOR_DAILY_CAP} a day on any subscription.`,
-];
+/** The title comes from the root layout. openGraph and twitter are written
+ * out in full because declaring them here replaces the root's. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { description } = await getSiteContent("home");
+  return {
+    description,
+    openGraph: {
+      type: "website",
+      siteName: SITE_NAME,
+      locale: "en_US",
+      url: "/",
+      title: HOME_TITLE,
+      description,
+      images: [{ ...CARD, url: OG_IMAGE }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: HOME_TITLE,
+      description,
+      images: [{ ...CARD, url: TWITTER_IMAGE }],
+    },
+  };
+}
 
-const EXAMINATIONS = [
-  { code: "CAMC", name: "Caribbean Medical Board Exams" },
-  { code: "USMLE Pt. 1", name: "USA Medical Board Exams — Basic Sciences" },
-  { code: "USMLE Pt. 2 CK", name: "USA Medical Board Exams — Clinical Knowledge" },
-  { code: "PLAB", name: "UK Medical Board Exams" },
-  { code: "NCLEX", name: "USA Nursing Board Exams" },
-  { code: "MBBS", name: "Exit Exams" },
-  {
-    code: "Practical OSCE",
-    name: "Objective Structured Clinical Examination",
-  },
-];
-
-// No metadata export on purpose: the root layout's title, description,
-// canonical "/" and openGraph already describe this page exactly. Declaring
-// a partial `openGraph` here would REPLACE the root's and drop og:image.
-
+/** The copy is edited in /admin/settings (lib/site-content-core.ts). */
 export default async function MarketingPage() {
-  const [plans, enabledLanguageCodes, reviews] = await Promise.all([
+  const [copy, contact, plans, enabledLanguageCodes, reviews] = await Promise.all([
+    getSiteContent("home"),
+    getContact(),
     listActivePlans(),
     listEnabledLanguageCodes(),
     // One snapshot for both review surfaces: the cards, the average and the
@@ -170,11 +100,12 @@ export default async function MarketingPage() {
   const lowestCents =
     paid.length > 0 ? Math.min(...paid.map((p) => p.price_cents)) : null;
   const startingPrice = lowestCents !== null ? priceLabel(lowestCents) : null;
-  const STATS = stats(startingPrice);
+  const stats = [...copy.stats, priceStat(startingPrice)];
 
   return (
     <>
       <MarketingStructuredData
+        email={contact.email}
         startingPrice={lowestCents !== null ? lowestCents / 100 : undefined}
         languages={enabledLanguageCodes.flatMap((code) => {
           const l = languageByCode(code);
@@ -224,21 +155,17 @@ export default async function MarketingPage() {
               className="mt-8 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium tracking-wide uppercase hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/60"
             >
               <Sparkles className="size-3.5 text-gold" aria-hidden="true" />
-              New · an AI tutor that cites its sources
+              {copy.badge}
             </Link>
 
-            <h1 className="mt-5 font-display text-4xl leading-[1.12] font-semibold tracking-tight sm:text-5xl lg:text-[3.4rem]">
-              Pass your Medical Board
+            <h1 className="mt-5 font-display text-4xl leading-[1.12] font-semibold tracking-tight whitespace-pre-line sm:text-5xl lg:text-[3.4rem]">
+              {copy.headline}
               <br />
-              and Exit Examinations
-              <br />
-              <span className="text-gold">Today!</span>
+              <span className="text-gold">{copy.headlineAccent}</span>
             </h1>
 
             <p className="mt-6 max-w-lg text-lg leading-relaxed text-white/90">
-              Practice questions, timed mock exams, AI-graded OSCE stations and
-              an AI tutor that answers from the course materials — with
-              per-subject analytics that show you exactly where to focus.
+              {copy.intro}
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -267,8 +194,8 @@ export default async function MarketingPage() {
       {/* ── Stats ────────────────────────────────────────── */}
       <section className="border-b border-border">
         <dl className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-14 text-center sm:grid-cols-3">
-          {STATS.map((stat) => (
-            <div key={stat.label}>
+          {stats.map((stat, i) => (
+            <div key={i}>
               <dt className="sr-only">{stat.label}</dt>
               <dd>
                 <span className="block font-display text-4xl font-bold text-primary sm:text-5xl">
@@ -278,7 +205,9 @@ export default async function MarketingPage() {
                 <span className="mt-0.5 block text-sm text-muted-foreground">
                   {stat.note}
                 </span>
-                {"social" in stat && stat.social ? (
+                {/* The study groups live on WhatsApp/Facebook, so the first
+                    tile is where a visitor expects to find the way in. */}
+                {i === 0 ? (
                   <SocialLinks
                     label="Join our study groups"
                     className="mt-3 justify-center"
@@ -353,20 +282,17 @@ export default async function MarketingPage() {
       >
         <div className="max-w-2xl">
           <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            Everything you need to walk in prepared
+            {copy.featuresHeading}
           </h2>
           <p className="mt-3 text-lg text-muted-foreground">
-            Built around how you actually revise — drill a subject, sit a full
-            paper, then find out what to fix.
+            {copy.featuresIntro}
           </p>
         </div>
 
         <ul className="mt-12 grid gap-x-10 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((feature) => (
-            <li key={feature.title} className="flex gap-4">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-                <feature.icon className="size-5" aria-hidden="true" />
-              </span>
+          {copy.features.map((feature, i) => (
+            <li key={i} className="flex gap-4">
+              <FeatureIcon name={feature.icon} />
               <div>
                 <h3 className="font-display font-semibold">{feature.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">
@@ -387,18 +313,15 @@ export default async function MarketingPage() {
               AI tutor
             </span>
             <h2 className="mt-4 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-              Your questions, answered from the syllabus
+              {copy.tutorHeading}
             </h2>
             <p className="mt-3 text-lg text-muted-foreground">
-              Stuck on a concept at 11pm? Ask the tutor. It answers only from
-              the curated course materials behind the question bank — never
-              from the open internet — so every answer is one you can trace
-              back to the page.
+              {copy.tutorIntro}
             </p>
 
             <ul className="mt-8 space-y-3">
-              {TUTOR_POINTS.map((point) => (
-                <li key={point} className="flex items-start gap-2.5">
+              {copy.tutorPoints.map((point, i) => (
+                <li key={i} className="flex items-start gap-2.5">
                   <Check
                     className="mt-1 size-4 shrink-0 text-teal"
                     strokeWidth={3}
@@ -437,15 +360,15 @@ export default async function MarketingPage() {
 
           <div>
             <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-              One platform, seven examinations
+              {copy.examsHeading}
             </h2>
             <p className="mt-3 text-muted-foreground">
-              Question banks mapped to the exam you&apos;re actually sitting.
+              {copy.examsIntro}
             </p>
 
             <ul className="mt-8 space-y-3">
-              {EXAMINATIONS.map((exam) => (
-                <li key={exam.code} className="flex items-start gap-2.5">
+              {copy.exams.map((exam, i) => (
+                <li key={i} className="flex items-start gap-2.5">
                   <Check
                     className="mt-1 size-4 shrink-0 text-teal"
                     strokeWidth={3}
@@ -481,7 +404,7 @@ export default async function MarketingPage() {
                   : "Start free today"}
               </h2>
               <p className="mt-3 text-muted-foreground">
-                Start free, subscribe when you&apos;re ready.
+                {copy.pricingIntro}
               </p>
             </div>
 
@@ -493,11 +416,10 @@ export default async function MarketingPage() {
                 />
                 <div>
                   <p className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
-                    Teams &amp; Enterprises
+                    {copy.teamsHeading}
                   </p>
                   <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">
-                    Org accounts, SSO, private question banks and shared
-                    analytics for hospitals, schools and training programs.
+                    {copy.teamsText}
                   </p>
                   {/* <p className="mt-2 text-xs font-medium tracking-wide text-gold uppercase">
                     Coming soon
@@ -544,11 +466,10 @@ export default async function MarketingPage() {
       <section className="bg-brand-surface">
         <div className="mx-auto flex w-full max-w-4xl flex-col items-center gap-6 px-4 py-16 text-center text-white sm:py-20">
           <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            Start today
+            {copy.closingHeading}
           </h2>
           <p className="text-lg text-white/90">
-            Ten free questions, two practice tests and {TUTOR_TRIAL_ALLOWANCE}{" "}
-            AI tutor questions — no card required.
+            {copy.closingText}
           </p>
           <Button size="xl" className="bg-gold text-ink hover:bg-gold-deep focus-visible:border-white/60 focus-visible:ring-white/50" asChild>
             <Link href="/register">Start a trial test</Link>

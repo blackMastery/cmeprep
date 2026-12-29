@@ -14,7 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EcgDivider } from "@/components/brand/ecg-line";
 import { PayPalCheckoutButtons } from "@/components/checkout/paypal-buttons";
 import { ExamChoice } from "@/components/checkout/exam-choice";
-import { EXAM_DISCLAIMER_SHORT } from "@/components/marketing/policy-page";
+import { getSiteContent } from "@/lib/site-content";
 import { ExamDetailPanel } from "@/components/checkout/exam-detail-panel";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -68,7 +68,11 @@ export default async function CheckoutPage(
 
   // Retired exams are not for sale: they drop out of the picker, and a stale
   // ?exam= pointing at one falls through to "unselected" below.
-  const catalog = sellableExams(await listExamCatalogTree());
+  const [tree, { disclaimer }] = await Promise.all([
+    listExamCatalogTree(),
+    getSiteContent("footer"),
+  ]);
+  const catalog = sellableExams(tree);
 
   // An unknown or stale ?exam= must not dead-end the buyer — fall back to
   // unselected and let them pick. A single exam is auto-selected.
@@ -217,7 +221,7 @@ export default async function CheckoutPage(
             </Link>
           </p>
           <p className="text-center text-xs leading-relaxed text-muted-foreground">
-            {EXAM_DISCLAIMER_SHORT} See our{" "}
+            {disclaimer} See our{" "}
             <Link href="/terms" className="underline underline-offset-2">
               terms of use
             </Link>{" "}

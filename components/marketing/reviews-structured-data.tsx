@@ -44,6 +44,7 @@ export function ReviewsStructuredData({
   total,
   averageLabel,
   page,
+  email,
   languages = [],
 }: {
   /** The reviews this page is rendering, and nothing else. */
@@ -54,6 +55,7 @@ export function ReviewsStructuredData({
   averageLabel: string | null;
   /** 1-based. Only page 1 emits markup; see the note above. */
   page: number;
+  email: string;
   languages?: MarkupLanguage[];
 }) {
   // Guarded here rather than only at the call site, so no future caller can
@@ -94,5 +96,5 @@ export function ReviewsStructuredData({
 
   // Rendered through the shared emitter so the </script> escaping lives in
   // one place rather than on whichever component happened to need it first.
-  return <JsonLd graph={[organizationNode(languages), program]} />;
+  return <JsonLd graph={[organizationNode(email, languages), program]} />;
 }

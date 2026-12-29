@@ -434,6 +434,17 @@
   background: var(--color-muted);
   font-weight: 600;
 }
+/* The formatting editor (components/admin/rich-text-editor.tsx). ProseMirror
+   wraps cell text in a paragraph, whose margins would double the row height. */
+.rich-text-input {
+  font-size: 1rem;
+}
+.rich-text-input :is(th, td) p {
+  margin-block: 0;
+}
+.rich-text-input .selectedCell {
+  background: var(--color-accent);
+}
 .markdown-body img {
   max-width: 100%;
   border-radius: 0.5rem;

@@ -138,6 +138,17 @@ export const ADMIN_HOW_TO_TOPICS = [
       { id: "test-email", label: "Test an email" },
     ],
   },
+  {
+    slug: "settings",
+    title: "Edit the website",
+    summary: "Change contact details, policies and the text on public pages.",
+    sections: [
+      { id: "edit", label: "Edit a page" },
+      { id: "contact", label: "Change your contact details" },
+      { id: "policies", label: "Change a policy" },
+      { id: "undo", label: "Undo a change" },
+    ],
+  },
 ] as const satisfies readonly HowToTopicInfo[];
 
 export type AdminHowToTopic = (typeof ADMIN_HOW_TO_TOPICS)[number];

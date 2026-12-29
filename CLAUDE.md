@@ -293,6 +293,30 @@ reduces an .xlsx to a cell matrix at the server boundary
 preview and commit cannot drift; `IMPORT_ROW_CAP`, `CHUNK_SIZE` and the routes'
 `maxDuration` must be raised together.
 
+### Website copy (/admin/settings)
+
+The marketing copy, policies and contact details are data. `CONTENT_PAGES` in
+`lib/site-content-core.ts` lists every field and drives the editor, the check
+on save and the types; `lib/site-content-defaults.ts` and
+`lib/policy-defaults.ts` hold the built-in copy, which a saved version
+replaces, so **editing a default does not change a site that has a saved
+row** (the seed migration saves all of them). To add a field, add it to both;
+a stored version without it falls back to the default for that field alone.
+
+`site_content_versions` is append-only and service-role only: a save inserts version
+n+1, and the primary key rejects two saves from the same base. Sign-up stores
+the terms version from it, so never update or delete rows. (The older `site_content` table is unused.) Pages read through
+`getSiteContent` / `getContact` / `getPolicy`, which fill the
+`{{placeholders}}`; `getPolicy` throws on a failed read rather than show old
+terms. Code outside a render (the email worker) uses `loadContact`, because
+`connection()` can't run there. Never print `DEFAULT_SUPPORT_EMAIL` on a page.
+
+Long text is stored as Markdown and edited in a Tiptap editor
+(`components/admin/rich-text-editor.tsx`; formatting and conversion in
+`lib/rich-text-core.ts`). Only add formatting that Markdown can hold AND
+`components/marketing/rich-text.tsx` draws; `tests/unit/rich-text-core.test.ts`
+checks that every built-in text comes back unchanged.
+
 ## Conventions
 
 - `@/*` path alias for everything; validation via zod in `lib/validation.ts`,

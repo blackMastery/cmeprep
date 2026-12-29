@@ -3,14 +3,15 @@ import { ShieldAlert } from "lucide-react";
 import { logout } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/logo";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { getContact } from "@/lib/site-content";
 
 export const metadata: Metadata = {
   title: "Account suspended",
   robots: { index: false, follow: false },
 };
 
-export default function BannedPage() {
+export default async function BannedPage() {
+  const contact = await getContact();
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-6 px-4 text-center">
       <Logo tagline="stacked" />
@@ -23,7 +24,7 @@ export default function BannedPage() {
         </h1>
         <p className="max-w-sm text-sm text-muted-foreground">
           Access to CME Prep has been paused for this account. If you believe
-          this is a mistake, contact {SUPPORT_EMAIL}.
+          this is a mistake, contact {contact.email}.
         </p>
       </div>
       <form action={logout}>

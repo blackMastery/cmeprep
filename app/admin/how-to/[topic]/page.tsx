@@ -19,6 +19,7 @@ import { OverviewGuide } from "@/components/guide/admin/overview";
 import { PaymentsGuide } from "@/components/guide/admin/payments";
 import { QuestionsGuide } from "@/components/guide/admin/questions";
 import { ReportsGuide } from "@/components/guide/admin/reports";
+import { SettingsGuide } from "@/components/guide/admin/settings";
 import { UsersGuide } from "@/components/guide/admin/users";
 
 const CONTENT: Record<AdminHowToSlug, ComponentType> = {
@@ -34,6 +35,7 @@ const CONTENT: Record<AdminHowToSlug, ComponentType> = {
   organisations: OrganisationsGuide,
   payments: PaymentsGuide,
   communication: CommunicationGuide,
+  settings: SettingsGuide,
 };
 
 export async function generateMetadata({

@@ -8,7 +8,7 @@ import { listExamCatalogTree } from "@/lib/catalog";
 import { sellableExams, toExamSummary } from "@/lib/catalog-core";
 import { listActiveOrgPlans } from "@/lib/plans";
 import { priceLabel } from "@/lib/format";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { getContact } from "@/lib/site-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -58,6 +58,7 @@ export default async function OrgBillingPage(
     listExamCatalogTree(),
   ]);
 
+  const contact = await getContact();
   const state = orgSubscriptionState(subs, now);
   const accessEnd = activePeriodEnd(subs, now);
   // In grace the latest ACTIVE-status period has lapsed; access runs to its
@@ -159,7 +160,7 @@ export default async function OrgBillingPage(
           </ExamChoice>
           {catalog.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              No examinations are on sale right now — contact {SUPPORT_EMAIL}.
+              No examinations are on sale right now — contact {contact.email}.
             </p>
           )}
         </CardContent>
@@ -222,7 +223,7 @@ export default async function OrgBillingPage(
         {plans.length === 0 && (
           <p className="text-sm text-muted-foreground">
             No organisation plans are on sale right now — contact{" "}
-            {SUPPORT_EMAIL} for terms.
+            {contact.email} for terms.
           </p>
         )}
       </div>

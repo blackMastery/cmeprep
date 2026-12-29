@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, CalendarClock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { SUPPORT_EMAIL } from "@/lib/site";
+import { getContact } from "@/lib/site-content";
 
 /**
  * Grace/lock messaging (SPEC §5). Two audiences, two tones:
@@ -10,7 +10,7 @@ import { SUPPORT_EMAIL } from "@/lib/site";
  * already has (locked).
  */
 
-export function OrgAdminAccessBanner({
+export async function OrgAdminAccessBanner({
   state,
   suspended,
   graceEndsAt,
@@ -24,12 +24,13 @@ export function OrgAdminAccessBanner({
   everSubscribed?: boolean;
 }) {
   if (suspended) {
+    const contact = await getContact();
     return (
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-3">
         <AlertTriangle className="size-5 shrink-0 text-destructive" aria-hidden="true" />
         <p className="min-w-0 flex-1 text-sm">
           This organisation is <span className="font-semibold">suspended</span>{" "}
-          — members have no access. Contact {SUPPORT_EMAIL}.
+          — members have no access. Contact {contact.email}.
         </p>
       </div>
     );

@@ -22,7 +22,8 @@ import {
   type NotificationPrefs,
 } from "@/lib/email-core";
 import { hasBudget } from "@/lib/reconcile-core";
-import { absoluteUrl, SITE_NAME, SUPPORT_EMAIL } from "@/lib/site";
+import { absoluteUrl, SITE_NAME } from "@/lib/site";
+import { loadContact } from "@/lib/site-content";
 import type {
   EmailOutbox,
   NotificationPreferences,
@@ -372,6 +373,7 @@ async function sendViaResend(input: {
   html: string;
   text: string;
   oneClickUrl: string | null;
+  supportEmail: string;
   /**
    * The row's dedupe key. Resend honours it for 24 hours, which closes the
    * one duplicate path the outbox claim cannot: a send that reached Resend
@@ -411,7 +413,7 @@ async function sendViaResend(input: {
         {
           from: `${SITE_NAME} <${from}>`,
           to: [input.to],
-          replyTo: SUPPORT_EMAIL,
+          replyTo: input.supportEmail,
           subject: input.subject,
           html: input.html,
           text: input.text,
@@ -514,9 +516,10 @@ export async function deliverOutbox(options?: {
   }
 
   const userIds = [...new Set(queue.map((r) => r.user_id))];
-  const [{ data: emailRows }, prefs] = await Promise.all([
+  const [{ data: emailRows }, prefs, { email: supportEmail }] = await Promise.all([
     admin.from("user_emails").select("id, email, confirmed").in("id", userIds),
     preferencesFor(admin, userIds),
+    loadContact(),
   ]);
   const emailById = new Map(
     (emailRows ?? []).map((r) => [r.id, { email: r.email, confirmed: r.confirmed }])
@@ -617,7 +620,7 @@ export async function deliverOutbox(options?: {
       rendered = renderEmail(
         template,
         row.payload as EmailPayloads[typeof template],
-        { unsubscribeUrl }
+        { unsubscribeUrl, supportEmail }
       );
     } catch (error) {
       // A payload the template cannot render will never render; park it.
@@ -650,6 +653,7 @@ export async function deliverOutbox(options?: {
       html: rendered.html,
       text: rendered.text,
       oneClickUrl,
+      supportEmail,
       idempotencyKey: row.dedupe_key,
     });
     if (result.ok) {

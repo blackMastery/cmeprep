@@ -1,14 +1,15 @@
-import { activeSocialLinks } from "@/lib/site";
+import { getContact } from "@/lib/site-content";
+import { socialLinks } from "@/lib/site-content-core";
 import { SOCIAL_ICON } from "@/components/brand/social-icons";
 import { cn } from "@/lib/utils";
 
 /**
  * Icon row for the social profiles.
  *
- * Renders nothing when no profile has a URL yet, so dropping it into a layout
- * ahead of the accounts existing is safe — see SOCIAL_LINKS in lib/site.ts.
+ * A profile with no link in /admin/settings is left out: an icon that goes
+ * nowhere is worse than no icon.
  */
-export function SocialLinks({
+export async function SocialLinks({
   className,
   linkClassName,
   label = "Follow us",
@@ -19,8 +20,7 @@ export function SocialLinks({
   /** Accessible name for the group. */
   label?: string;
 }) {
-  const links = activeSocialLinks();
-  if (links.length === 0) return null;
+  const links = socialLinks(await getContact());
 
   return (
     <ul

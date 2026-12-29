@@ -1225,6 +1225,16 @@ export type LanguageRequest = Timestamps & {
   language: string;
 };
 
+/** One saved version of a page's editable copy. Append-only; the newest
+ * version is live. Shape of `value`: lib/site-content-core.ts. */
+export type SiteContentRow = {
+  key: string;
+  version: number;
+  value: Record<string, unknown>;
+  created_by: string | null;
+  created_at: string;
+};
+
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -1238,6 +1248,7 @@ export type Database = {
   public: {
     Tables: {
       profiles: Table<Profile>;
+      site_content_versions: Table<SiteContentRow>;
       exams: Table<Exam>;
       exam_documents: Table<ExamDocument>;
       specialties: Table<Specialty>;

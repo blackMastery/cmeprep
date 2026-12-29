@@ -16,7 +16,7 @@
 
 import { priceLabel } from "@/lib/format";
 import { SITE_TIME_ZONE } from "@/lib/orgs-core";
-import { absoluteUrl, SITE_NAME, SUPPORT_EMAIL } from "@/lib/site";
+import { absoluteUrl, DEFAULT_SUPPORT_EMAIL, SITE_NAME } from "@/lib/site";
 import { centsToValue } from "@/lib/subscriptions-core";
 
 // ── Categories and preferences ──────────────────────────────
@@ -674,6 +674,8 @@ function plural(n: number, one: string, many = `${one}s`): string {
 export type RenderContext = {
   /** null for transactional mail (nothing to unsubscribe from). */
   unsubscribeUrl: string | null;
+  /** The address from /admin/settings. Defaults to the built-in one. */
+  supportEmail?: string;
 };
 
 export type RenderedEmail = { subject: string; text: string; html: string };
@@ -692,7 +694,8 @@ type Draft = {
 
 function draftFor<T extends EmailTemplate>(
   template: T,
-  p: EmailPayloads[T]
+  p: EmailPayloads[T],
+  supportEmail: string
 ): Draft {
   // TypeScript cannot narrow a generic payload by the template string, so
   // each branch casts — the EmailPayloads map is still the contract callers
@@ -759,7 +762,7 @@ function draftFor<T extends EmailTemplate>(
         heading: "Access withdrawn",
         paragraphs: [
           `We're sorry — ${what}${d.amountLabel ? ` (${d.amountLabel})` : ""}, so the access it bought has been withdrawn.`,
-          `If this is a mistake, reply to this email or write to ${SUPPORT_EMAIL} and we'll sort it out.`,
+          `If this is a mistake, reply to this email or write to ${supportEmail} and we'll sort it out.`,
         ],
         footnote: `PayPal order ${d.paypalOrderId}.`,
       };
@@ -1099,7 +1102,8 @@ export function renderEmail<T extends EmailTemplate>(
   payload: EmailPayloads[T],
   ctx: RenderContext
 ): RenderedEmail {
-  const draft = draftFor(template, payload);
+  const supportEmail = ctx.supportEmail ?? DEFAULT_SUPPORT_EMAIL;
+  const draft = draftFor(template, payload, supportEmail);
   const ctaUrl = draft.cta ? absoluteUrl(draft.cta.path) : null;
 
   const textLines: string[] = [draft.heading, ""];
@@ -1110,7 +1114,7 @@ export function renderEmail<T extends EmailTemplate>(
   }
   if (draft.cta && ctaUrl) textLines.push(`${draft.cta.label}: ${ctaUrl}`, "");
   if (draft.footnote) textLines.push(draft.footnote, "");
-  textLines.push(`— ${SITE_NAME}`, `Questions? ${SUPPORT_EMAIL}`);
+  textLines.push(`— ${SITE_NAME}`, `Questions? ${supportEmail}`);
   if (ctx.unsubscribeUrl) {
     textLines.push("", `Turn off these emails: ${ctx.unsubscribeUrl}`);
   }
@@ -1144,7 +1148,7 @@ export function renderEmail<T extends EmailTemplate>(
   <div style="background:#ffffff;padding:24px;border-radius:0 0 12px 12px">
     <h1 style="margin:0 0 16px;font-family:Poppins,Helvetica,Arial,sans-serif;font-size:22px;line-height:1.3;color:#1f1a1c">${escapeHtml(draft.heading)}</h1>
     ${paragraphsHtml}${itemsHtml}${ctaHtml}${footnoteHtml}
-    <p style="margin:16px 0 0;font-size:13px;color:#6b6266">Questions? <a href="mailto:${escapeHtml(SUPPORT_EMAIL)}" style="color:#9b1b30">${escapeHtml(SUPPORT_EMAIL)}</a></p>
+    <p style="margin:16px 0 0;font-size:13px;color:#6b6266">Questions? <a href="mailto:${escapeHtml(supportEmail)}" style="color:#9b1b30">${escapeHtml(supportEmail)}</a></p>
     ${unsubscribeHtml}
   </div>
 </div>

@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { MarketingMobileNav } from "@/components/marketing/mobile-nav";
-import {
-  EXAM_DISCLAIMER_SHORT,
-  POLICY_LINKS,
-} from "@/components/marketing/policy-page";
+import { POLICY_LINKS } from "@/components/marketing/policy-page";
 import { SocialLinks } from "@/components/marketing/social-links";
-import { WHATSAPP_DISPLAY, WHATSAPP_HREF } from "@/lib/site";
+import { getContact, getSiteContent } from "@/lib/site-content";
+import { whatsappHref } from "@/lib/site-content-core";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/lib/auth";
 
@@ -15,7 +13,11 @@ export default async function MarketingLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
+  const [user, contact, footer] = await Promise.all([
+    getCurrentUser(),
+    getContact(),
+    getSiteContent("footer"),
+  ]);
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -85,8 +87,7 @@ export default async function MarketingLayout({
                 taglineClassName="text-[#a9a29b]"
               />
               <p className="mt-4 text-sm text-[#a9a29b]">
-                Practice questions, timed mock exams and an AI tutor for
-                medical board and exit examinations.
+                {footer.blurb}
               </p>
               <SocialLinks
                 className="mt-4 -ml-2"
@@ -124,12 +125,12 @@ export default async function MarketingLayout({
                   Contact
                 </Link>
                 <a
-                  href={WHATSAPP_HREF}
+                  href={whatsappHref(contact)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="block text-[#a9a29b] hover:text-white"
                 >
-                  WhatsApp {WHATSAPP_DISPLAY}
+                  WhatsApp {contact.whatsapp}
                 </a>
               </div>
               <div className="space-y-2">
@@ -147,7 +148,7 @@ export default async function MarketingLayout({
             </div>
           </div>
           <p className="mt-10 border-t border-white/10 pt-6 text-xs leading-relaxed text-[#a9a29b]">
-            {EXAM_DISCLAIMER_SHORT}
+            {footer.disclaimer}
           </p>
           <p className="mt-4 text-xs text-[#6f6a72]">
             © {new Date().getFullYear()} cmeqbank.com

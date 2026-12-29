@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { OG_IMAGE, SITE_NAME, TWITTER_IMAGE } from "@/lib/site";
+import { getContact } from "@/lib/site-content";
 import { getApprovedReviewsPage } from "@/lib/site-reviews";
 import { REVIEWS_PAGE_SIZE, reviewsArePublic } from "@/lib/site-reviews-core";
 import { one, parsePage } from "@/lib/admin/question-filters-core";
@@ -62,7 +63,8 @@ export default async function ReviewsPage(props: PageProps<"/reviews">) {
   // empty list under a live-looking summary.
   const page = parsePage(one(sp.page));
 
-  const [result, enabledLanguageCodes] = await Promise.all([
+  const [contact, result, enabledLanguageCodes] = await Promise.all([
+    getContact(),
     getApprovedReviewsPage(page, REVIEWS_PAGE_SIZE),
     listEnabledLanguageCodes(),
   ]);
@@ -78,6 +80,7 @@ export default async function ReviewsPage(props: PageProps<"/reviews">) {
         total={summary.count}
         averageLabel={summary.averageLabel}
         page={result.page}
+        email={contact.email}
         languages={enabledLanguageCodes.flatMap((code) => {
           const l = languageByCode(code);
           return l ? [{ code, name: l.name }] : [];

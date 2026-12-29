@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getContact } from "@/lib/site-content";
 import Link from "next/link";
 import {
   getEmailOverview,
@@ -70,7 +71,8 @@ export default async function AdminEmailsPage(props: PageProps<"/admin/emails">)
   const previewKey = one(sp.preview);
   const preview = isEmailTemplate(previewKey) ? previewKey : null;
 
-  const [overview, outbox] = await Promise.all([
+  const [contact, overview, outbox] = await Promise.all([
+    getContact(),
     getEmailOverview(now),
     listOutbox({ filter, page: Number(one(sp.page) ?? 1) || 1 }),
   ]);
@@ -80,6 +82,7 @@ export default async function AdminEmailsPage(props: PageProps<"/admin/emails">)
         // The same link shape the worker sends, against a token that
         // resolves to nobody.
         unsubscribeUrl: unsubscribeLinks(PREVIEW_TOKEN, preview)?.page ?? null,
+        supportEmail: contact.email,
       })
     : null;
 

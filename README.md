@@ -68,6 +68,10 @@ examinations. Next.js 16 (App Router) + Supabase + Tailwind v4 + shadcn/ui.
   delete, image upload to Supabase Storage, per-exam document uploads, and an
   audit log.
 
+- **Website settings** — `/admin/settings` edits the contact details, the
+  footer, the home, About and Teams copy, and the four policies. Every save is
+  a new version that can be reopened and put back.
+
 - **Payments** — PayPal one-time captures scoped per exam, with the money
   recorded in `payments` before any grant is attempted, amount-aware refunds,
   and a `pg_cron` reconciliation sweep at `/api/cron/reconcile`. Gaps are

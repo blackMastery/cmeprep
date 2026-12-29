@@ -3,7 +3,6 @@ import {
   SITE_DESCRIPTION,
   SITE_NAME,
   SITE_URL,
-  SUPPORT_EMAIL,
 } from "@/lib/site";
 import { LOGO_SRC } from "@/components/brand/logo";
 
@@ -17,7 +16,10 @@ export type MarkupLanguage = { code: string; name: string };
  * markup off a SECOND, slightly different description of the same company is
  * how two pages start disagreeing about who we are.
  */
-export function organizationNode(languages: MarkupLanguage[] = []) {
+export function organizationNode(
+  email: string,
+  languages: MarkupLanguage[] = []
+) {
   return {
     "@type": "Organization",
     "@id": absoluteUrl("/#organization"),
@@ -28,7 +30,7 @@ export function organizationNode(languages: MarkupLanguage[] = []) {
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer support",
-      email: SUPPORT_EMAIL,
+      email,
       availableLanguage:
         languages.length > 0
           ? ["English", ...languages.map((l) => l.name)]
@@ -85,16 +87,19 @@ export function programNode({
  * payload is built from constants here, never from user input.
  */
 export function MarketingStructuredData({
+  email,
   startingPrice,
   languages = [],
 }: {
+  /** The contact address the page shows. */
+  email: string;
   /** Lowest active paid price in dollars, e.g. 72. Omitted when unknown. */
   startingPrice?: number;
   /** Translation languages switched on (registry code + English name).
    * English stays first so the markup is unchanged while none is enabled. */
   languages?: MarkupLanguage[];
 }) {
-  const organization = organizationNode(languages);
+  const organization = organizationNode(email, languages);
 
   const website = {
     "@type": "WebSite",
