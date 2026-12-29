@@ -12,7 +12,9 @@ import {
   oauthProviderSchema,
   passwordSchema,
   safeRedirectPath,
+  signUpAgreementSchema,
 } from "@/lib/validation";
+import { TERMS_LAST_UPDATED } from "@/lib/site";
 
 /**
  * Non-secret fields echoed back on failure.
@@ -23,7 +25,12 @@ import {
  * Passwords are deliberately absent: re-serving a secret so it can land in an
  * HTML attribute is not worth saving one retype.
  */
-export type AuthValues = { email?: string; fullName?: string };
+export type AuthValues = {
+  email?: string;
+  fullName?: string;
+  /** "on" when the sign-up box was ticked. */
+  agreement?: string;
+};
 
 export type AuthState =
   | { error?: string; success?: string; values?: AuthValues }
@@ -91,17 +98,19 @@ export async function register(
       fullName: fullNameSchema,
       email: emailSchema,
       password: passwordSchema,
+      agreement: signUpAgreementSchema,
     })
     .safeParse({
       fullName: formData.get("fullName"),
       email: formData.get("email"),
       password: formData.get("password"),
+      agreement: formData.get("agreement"),
     });
 
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0].message,
-      values: typed(formData, "email", "fullName"),
+      values: typed(formData, "email", "fullName", "agreement"),
     };
   }
 
@@ -110,13 +119,22 @@ export async function register(
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      data: { full_name: parsed.data.fullName },
+      data: {
+        full_name: parsed.data.fullName,
+        // The record of what was agreed and when. Google sign-ups have no
+        // equivalent: they agree by continuing past the notice on the button.
+        terms_accepted_at: new Date().toISOString(),
+        terms_version: TERMS_LAST_UPDATED,
+      },
       emailRedirectTo: `${await siteUrl()}/auth/confirm`,
     },
   });
 
   if (error) {
-    return { error: error.message, values: typed(formData, "email", "fullName") };
+    return {
+      error: error.message,
+      values: typed(formData, "email", "fullName", "agreement"),
+    };
   }
 
   redirect(`/verify-email?email=${encodeURIComponent(parsed.data.email)}`);

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { register, type AuthState } from "@/app/(auth)/actions";
+import { PolicyLink } from "@/components/auth/policy-link";
 import { Field, FormMessage, SubmitButton } from "@/components/auth/form-parts";
 
 export function RegisterForm() {
@@ -37,6 +38,22 @@ export function RegisterForm() {
         autoComplete="new-password"
         hint="At least 8 characters."
       />
+      {/* Native, not the shadcn Checkbox: that one restores its first-mount
+          state on form reset, so a rejected sign-up would untick it. */}
+      <label className="flex items-start gap-3 text-sm leading-relaxed">
+        <input
+          type="checkbox"
+          name="agreement"
+          required
+          defaultChecked={state?.values?.agreement === "on"}
+          className="mt-1 size-4 shrink-0 accent-primary"
+        />
+        <span>
+          I am 18 or over and I agree to the{" "}
+          <PolicyLink href="/terms">terms of use</PolicyLink>. I have read the{" "}
+          <PolicyLink href="/privacy">privacy policy</PolicyLink>.
+        </span>
+      </label>
       <SubmitButton>Create account</SubmitButton>
     </form>
   );

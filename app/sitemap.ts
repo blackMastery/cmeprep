@@ -52,11 +52,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "yearly",
       priority: 0.3,
     },
-    {
-      url: absoluteUrl("/privacy"),
+    ...["/terms", "/refunds", "/disclaimer", "/privacy"].map((path) => ({
+      url: absoluteUrl(path),
       lastModified,
-      changeFrequency: "yearly",
+      changeFrequency: "yearly" as const,
       priority: 0.3,
-    },
+    })),
   ];
 }

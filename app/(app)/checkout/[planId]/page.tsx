@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { EcgDivider } from "@/components/brand/ecg-line";
 import { PayPalCheckoutButtons } from "@/components/checkout/paypal-buttons";
 import { ExamChoice } from "@/components/checkout/exam-choice";
+import { EXAM_DISCLAIMER_SHORT } from "@/components/marketing/policy-page";
 import { ExamDetailPanel } from "@/components/checkout/exam-detail-panel";
 
 export const metadata: Metadata = { title: "Checkout" };
@@ -214,6 +215,17 @@ export default async function CheckoutPage(
             <Link href="/#pricing" className="underline underline-offset-2">
               Change plan
             </Link>
+          </p>
+          <p className="text-center text-xs leading-relaxed text-muted-foreground">
+            {EXAM_DISCLAIMER_SHORT} See our{" "}
+            <Link href="/terms" className="underline underline-offset-2">
+              terms of use
+            </Link>{" "}
+            and{" "}
+            <Link href="/refunds" className="underline underline-offset-2">
+              refund policy
+            </Link>
+            .
           </p>
         </CardContent>
       </Card>

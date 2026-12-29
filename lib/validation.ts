@@ -577,6 +577,11 @@ export const contactSchema = z.object({
 
 export type ContactInput = z.infer<typeof contactSchema>;
 
+/** The sign-up tick box. An unticked box is missing from the form data. */
+export const signUpAgreementSchema = z.literal("on", {
+  error: "Confirm that you are 18 or over and agree to the terms of use",
+});
+
 export const passwordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters");

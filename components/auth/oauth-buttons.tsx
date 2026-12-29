@@ -2,6 +2,7 @@
 
 import { useFormStatus } from "react-dom";
 import { signInWithProvider } from "@/app/(auth)/actions";
+import { PolicyLink } from "@/components/auth/policy-link";
 import { Button } from "@/components/ui/button";
 import type { OAUTH_PROVIDERS } from "@/lib/validation";
 
@@ -29,6 +30,13 @@ export function OAuthButtons({ next }: { next?: string }) {
           <GoogleIcon />
         </ProviderForm>
       </div>
+      {/* On the login page too: a first Google sign-in there creates an
+          account just as it does on the sign-up page. */}
+      <p className="text-center text-xs leading-relaxed text-muted-foreground">
+        By continuing with Google, you confirm that you are 18 or over and
+        agree to the <PolicyLink href="/terms">terms of use</PolicyLink>. See
+        also our <PolicyLink href="/privacy">privacy policy</PolicyLink>.
+      </p>
     </div>
   );
 }

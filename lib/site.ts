@@ -31,6 +31,13 @@ export const SITE_TAGLINE =
 export const SITE_DESCRIPTION =
   "CME question bank: practice questions, mock exams and an AI tutor for medical board and exit exams — CAMC, USMLE, PLAB, NCLEX, MBBS and OSCE. Start free.";
 
+/**
+ * Date of the current terms of use. Shown on /terms and stored with each
+ * email sign-up, so we can tell which version someone agreed to. Change it
+ * whenever the terms change.
+ */
+export const TERMS_LAST_UPDATED = "28 December 2026";
+
 export const SUPPORT_EMAIL = "info@cmeqbank.com";
 
 /**

@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { Logo } from "@/components/brand/logo";
 import { MarketingMobileNav } from "@/components/marketing/mobile-nav";
+import {
+  EXAM_DISCLAIMER_SHORT,
+  POLICY_LINKS,
+} from "@/components/marketing/policy-page";
 import { SocialLinks } from "@/components/marketing/social-links";
 import { WHATSAPP_DISPLAY, WHATSAPP_HREF } from "@/lib/site";
 import { Button } from "@/components/ui/button";
@@ -89,7 +93,7 @@ export default async function MarketingLayout({
                 linkClassName="text-[#a9a29b] hover:bg-white/10 hover:text-white"
               />
             </div>
-            <div className="flex gap-12 text-sm">
+            <div className="flex flex-wrap gap-12 text-sm">
               <div className="space-y-2">
                 <p className="font-medium text-white">Product</p>
                 <Link href="/#pricing" className="block text-[#a9a29b] hover:text-white">
@@ -127,16 +131,25 @@ export default async function MarketingLayout({
                 >
                   WhatsApp {WHATSAPP_DISPLAY}
                 </a>
-                <Link
-                  href="/privacy"
-                  className="block text-[#a9a29b] hover:text-white"
-                >
-                  Privacy
-                </Link>
+              </div>
+              <div className="space-y-2">
+                <p className="font-medium text-white">Policies</p>
+                {POLICY_LINKS.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="block text-[#a9a29b] hover:text-white"
+                  >
+                    {link.label}
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
-          <p className="mt-10 border-t border-white/10 pt-6 text-xs text-[#6f6a72]">
+          <p className="mt-10 border-t border-white/10 pt-6 text-xs leading-relaxed text-[#a9a29b]">
+            {EXAM_DISCLAIMER_SHORT}
+          </p>
+          <p className="mt-4 text-xs text-[#6f6a72]">
             © {new Date().getFullYear()} cmeqbank.com
           </p>
         </div>

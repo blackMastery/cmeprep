@@ -1,205 +1,328 @@
-import type { Metadata } from "next";
-import Link from "next/link";
-import { OG_IMAGE, SITE_NAME, SUPPORT_EMAIL, TWITTER_IMAGE } from "@/lib/site";
-import { EcgDivider } from "@/components/brand/ecg-line";
+import {
+  PolicyPage,
+  policyMetadata,
+  type PolicySection,
+} from "@/components/marketing/policy-page";
+
+const TITLE = "Privacy Policy";
+const LAST_UPDATED = "28 December 2026";
+
+export const metadata = policyMetadata({
+  path: "/privacy",
+  title: TITLE,
+  description:
+    "What CMEQbank collects when you use the site, why, who else handles it, how long we keep it, and what you can ask us to do.",
+});
 
 /**
- * NOT LEGAL ADVICE. This describes what the application actually does — the
- * data it stores, the three companies it relies on, the fact that it runs no
- * analytics — but it has not been reviewed by a lawyer. Have one read it
- * before you rely on it, and keep it in step with the code: every factual
- * claim below is checkable against supabase/migrations and lib/.
+ * Keep this in step with the code: what is stored, which companies handle it
+ * and which cookies and analytics run are all checkable against
+ * supabase/migrations, lib/ and app/layout.tsx.
  *
- * Fill these in when the company details are settled. They are deliberately
- * unused rather than rendered as visible [PLACEHOLDER] text, so nothing
- * half-finished ever reaches a visitor.
- *
- *   LEGAL ENTITY : e.g. "CMEPrep Inc."
- *   ADDRESS      : registered office
- *   GOVERNING LAW: the jurisdiction whose law applies to disputes
- *
- * Once known, add a "Who we are" section naming the entity and address, and a
- * governing-law line to "Contact".
+ * Left out until the details are settled, because a [PLACEHOLDER] must never
+ * reach a visitor: registered address, database region, how long AI tutor and
+ * OSCE text and backups are kept, and whether the AI provider trains on it.
  */
-
-const LAST_UPDATED = "30 July 2026";
-
-const PRIVACY_TITLE = "Privacy Policy";
-const PRIVACY_DESCRIPTION = `How ${SITE_NAME} handles your account details, study activity and payments — what we store, who we share it with, and how to get it changed or deleted.`;
-
-export const metadata: Metadata = {
-  title: PRIVACY_TITLE,
-  description: PRIVACY_DESCRIPTION,
-  alternates: { canonical: "/privacy" },
-  // `images` is repeated here deliberately — declaring openGraph/twitter at
-  // page level replaces the root's instead of merging, so omitting it would
-  // strip og:image from this page. See lib/site.ts.
-  openGraph: {
-    url: "/privacy",
-    title: `${PRIVACY_TITLE} · ${SITE_NAME}`,
-    description: PRIVACY_DESCRIPTION,
-    images: [OG_IMAGE],
-  },
-  twitter: {
-    title: `${PRIVACY_TITLE} · ${SITE_NAME}`,
-    description: PRIVACY_DESCRIPTION,
-    images: [TWITTER_IMAGE],
-  },
-};
-
-type PolicySection = {
-  heading: string;
-  body?: readonly string[];
-  list?: readonly string[];
-};
-
 const SECTIONS: readonly PolicySection[] = [
   {
-    heading: "What this covers",
-    body: [
-      `This policy explains what ${SITE_NAME} collects when you use the site, why we hold it, and what you can ask us to do with it. It applies to the website and to your study account.`,
-    ],
+    blocks: [
+      {
+        p: "This policy explains what we collect when you use cmeqbank.com, why, who else handles it, and what you can ask us to do. We do not sell your personal data."
+      }
+    ]
   },
   {
-    heading: "What we collect",
-    body: ["We collect only what the service needs to work:"],
-    list: [
-      "Account details — your name and email address, plus a password that is stored only in hashed form. We never see your password.",
-      "Study activity — the tests you create, the answers you select, how long you spend, your scores, and any questions you bookmark or write notes on. This is what powers your dashboard and progress tracking.",
-      "Purchase records — which plan and examination you bought, when your access ends, and the reference number PayPal gives the transaction. We also keep a record of the payment notifications PayPal sends us.",
-      "A session cookie — set when you log in, so the site knows it is still you as you move between pages.",
-    ],
+    heading: "1. Who is responsible",
+    blocks: [
+      {
+        p: "Complete Medical Exams (CME) Prep Inc, trading as CMEQbank, decides how your data is used. For any privacy question, email info@cmeqbank.com."
+      },
+      {
+        p: "If your school or hospital gave you access, section 8 also applies."
+      }
+    ]
   },
   {
-    heading: "What we do not collect",
-    body: [
-      "We do not receive or store your card, bank or PayPal login details. Payments are handled entirely by PayPal on their own systems; we are only told whether a payment succeeded and given a reference for it.",
-      "We run no analytics, advertising or tracking of any kind. There are no third-party scripts, tracking pixels or advertising cookies on this site, and the fonts are served from our own servers rather than fetched from an outside provider. The only cookie we set is the login session cookie described above, which is why you are not asked to accept cookie tracking.",
-    ],
+    heading: "2. What we collect",
+    blocks: [
+      {
+        table: {
+          head: [
+            "What",
+            "Details"
+          ],
+          rows: [
+            [
+              "Account",
+              "Your name, email address and password. The password is stored only in hashed form, so we cannot read it."
+            ],
+            [
+              "Google sign-in",
+              "If you choose “Continue with Google”, Google gives us your name, email address and basic profile details. We do not get your Google password."
+            ],
+            [
+              "Study activity",
+              "Tests, answers, time spent, scores, bookmarks, notes, weak topics and readiness scores"
+            ],
+            [
+              "Free tests",
+              "Your email address, score, weak topics and the link that brought you to the test"
+            ],
+            [
+              "AI tutor and OSCE answers",
+              "The questions and answers you type, and the replies and marks you get"
+            ],
+            [
+              "Purchases",
+              "Your plan, exam, access dates and the PayPal transaction reference. PayPal handles your card and bank details. We never see them."
+            ],
+            [
+              "Messages",
+              "What you send us by email, contact form, WhatsApp or social media"
+            ],
+            [
+              "Exam results and reviews",
+              "Only what you choose to tell us, such as whether you passed"
+            ],
+            [
+              "Technical records",
+              "Records needed to run and protect the site, such as your internet address and the time of a request"
+            ]
+          ]
+        }
+      },
+      {
+        p: "Please do not send us health information about yourself, or anything that could identify a patient. This includes text you type into the AI tutor and OSCE stations."
+      }
+    ]
   },
   {
-    heading: "How we use it",
-    list: [
-      "To give you access to the question bank and to run your practice tests.",
-      "To show your results, progress and weak areas.",
-      "To confirm what you have paid for and when that access ends.",
-      "To send account emails — verifying your address and resetting your password.",
-      "To keep the service secure and to investigate misuse.",
-    ],
+    heading: "3. Why we use it",
+    blocks: [
+      {
+        table: {
+          head: [
+            "Purpose",
+            "Our legal reason"
+          ],
+          rows: [
+            [
+              "Run your account, tests, results and paid plan",
+              "Our contract with you"
+            ],
+            [
+              "Send your free test result when you ask for it",
+              "Your request"
+            ],
+            [
+              "Run the AI tutor and mark OSCE answers",
+              "Our contract with you"
+            ],
+            [
+              "Send account emails, such as password resets and changes to our terms",
+              "Our contract with you and our legal duties"
+            ],
+            [
+              "Send study tips and offers",
+              "Your consent, which you can withdraw at any time"
+            ],
+            [
+              "Fix faults, improve questions and prevent misuse",
+              "Our legitimate interest in a safe and accurate service"
+            ],
+            [
+              "Publish a review or exam result with your name",
+              "Your consent"
+            ],
+            [
+              "Keep purchase and tax records",
+              "Our legal duties"
+            ]
+          ]
+        }
+      },
+      {
+        p: "We may use combined figures that do not identify anyone, such as the average score on a question or the share of users who told us that they passed."
+      },
+      {
+        p: "Scores and readiness figures are worked out automatically to guide your study. We do not use them to make decisions that have a legal or similarly serious effect on you."
+      }
+    ]
   },
   {
-    heading: "Who else is involved",
-    body: [
-      "We keep the list of companies that can touch your data as short as we can. Each one is used for a single purpose:",
-    ],
-    list: [
-      "Supabase — stores the database, handles logins and hosts uploaded question images.",
-      "PayPal — processes payments. Their own privacy policy governs what they collect when you pay.",
-      "Vercel — hosts the website and serves it to your browser.",
-    ],
+    heading: "4. The AI tutor and AI marking",
+    blocks: [
+      {
+        p: "When you use the AI tutor or submit an OSCE answer, the text you type is sent to OpenAI, which produces the reply. We send only what is needed for that."
+      }
+    ]
   },
   {
-    heading: "Where your data is held",
-    body: [
-      "The companies above operate servers outside the Caribbean, so your information is stored and processed abroad. We use them because they provide the security and reliability we could not run ourselves.",
-    ],
+    heading: "5. Marketing emails",
+    blocks: [
+      {
+        p: "We send study tips and offers only if you tick the box to ask for them. Every marketing email has a way to stop, or you can write to info@cmeqbank.com. We stop within 10 business days at the latest. You will still get emails you need, such as payment confirmations."
+      }
+    ]
   },
   {
-    heading: "How long we keep it",
-    body: [
-      "We keep your account and study history for as long as your account exists, because your progress statistics depend on it. Purchase records are kept longer where we need them for accounting. If you ask us to delete your account, we remove your personal details and study history, though anonymous records that cannot be traced back to you may remain.",
-    ],
+    heading: "6. Cookies and tracking",
+    blocks: [
+      {
+        p: "We set only the cookies needed to log you in and keep you logged in. We use Vercel Web Analytics to count page visits, and it does not use cookies. We do not use advertising cookies or tracking pixels. If this changes, we will update this policy first and ask for your consent where the law requires it."
+      }
+    ]
   },
   {
-    heading: "Your choices",
-    body: [
-      "You can change your name and password yourself from your profile page at any time.",
-      `For anything else — a copy of what we hold, a correction, or deletion of your account — email ${SUPPORT_EMAIL} from the address on your account and we will handle it. Deleting your account ends any remaining paid access, and we cannot restore your study history afterwards.`,
-    ],
+    heading: "7. Who else handles your data",
+    blocks: [
+      {
+        table: {
+          head: [
+            "Company",
+            "What it does for us"
+          ],
+          rows: [
+            [
+              "Supabase",
+              "Database, logins and image storage"
+            ],
+            [
+              "Vercel",
+              "Website hosting"
+            ],
+            [
+              "PayPal",
+              "Payments, under its own privacy policy"
+            ],
+            [
+              "OpenAI",
+              "AI tutor replies and OSCE feedback"
+            ],
+            [
+              "Resend",
+              "Account emails, test results and, if you agree, marketing emails"
+            ],
+            [
+              "Google",
+              "Sign-in, only if you choose it"
+            ],
+            [
+              "WhatsApp",
+              "Messages, only if you contact us there. In a WhatsApp group, other members can see your phone number."
+            ]
+          ]
+        }
+      },
+      {
+        p: "We may also share data with our professional advisers, with authorities when the law requires it, or with a buyer if the business is sold. A buyer would have to respect this policy."
+      },
+      {
+        p: "These companies may store or process data in other countries, including the United States. Where the law requires it, we use recognised safeguards for these transfers, such as standard contractual clauses. You can ask us for details."
+      }
+    ]
   },
   {
-    heading: "Security",
-    body: [
-      "The site is served over an encrypted connection, passwords are hashed rather than stored, and access to the database is restricted so that you can only ever read your own records. No system is perfectly secure, but we do not collect data we do not need — which is the most reliable protection there is.",
-    ],
+    heading: "8. If your school or hospital gave you access",
+    blocks: [
+      {
+        p: "Your organisation decides who gets a place on its plan. Its administrators can see your name, email address, activity, scores and readiness score. They cannot see your password. For this data, we act on your organisation’s instructions, so ask your organisation first about access, correction or deletion. We will help it to respond."
+      }
+    ]
   },
   {
-    heading: "Children",
-    body: [
-      "This service is intended for medical students and qualified practitioners preparing for professional examinations. It is not aimed at children, and we do not knowingly create accounts for them.",
-    ],
+    heading: "9. How long we keep it",
+    blocks: [
+      {
+        table: {
+          head: [
+            "Data",
+            "How long"
+          ],
+          rows: [
+            [
+              "Account and study history",
+              "While your account is open. Deleted within 30 days after you ask us to close it."
+            ],
+            [
+              "Unused accounts",
+              "Deleted after 3 years without a login. We email you first."
+            ],
+            [
+              "Free test details",
+              "12 months, or until you unsubscribe if you agreed to marketing"
+            ],
+            [
+              "Support messages",
+              "2 years after the matter is closed"
+            ],
+            [
+              "Purchase records",
+              "7 years, for accounting and tax"
+            ]
+          ]
+        }
+      },
+      {
+        p: "If you unsubscribe, we keep your email address on a short “do not contact” list so that we do not write to you again."
+      }
+    ]
   },
   {
-    heading: "Changes to this policy",
-    body: [
-      "If we change how we handle your information, we will update this page and the date at the top. Significant changes will be notified by email.",
-    ],
+    heading: "10. Your rights",
+    blocks: [
+      {
+        p: "Wherever you live, you can ask us to:"
+      },
+      {
+        list: [
+          "give you a copy of your data, in a form you can move elsewhere",
+          "correct it or delete it",
+          "limit how we use it, or stop using it for marketing",
+          "explain an automatic score."
+        ]
+      },
+      {
+        p: "You can also withdraw consent at any time, and object to any use that relies on our legitimate interest. Email info@cmeqbank.com from the address on your account. It is free, and we reply within one month. If a request is complex, we may need up to two more months and will tell you why. Deleting your account ends any paid access, and your study history cannot be restored."
+      },
+      {
+        p: "If you are not happy with our answer, you can complain to the data protection authority where you live. In the UK, this is the Information Commissioner’s Office."
+      }
+    ]
   },
   {
-    heading: "Contact",
-    body: [
-      `Questions about this policy, or about your data, go to ${SUPPORT_EMAIL}.`,
-    ],
+    heading: "11. Security",
+    blocks: [
+      {
+        p: "The site uses an encrypted connection. Passwords are hashed, and database rules let you read only your own records. No system is perfectly safe. If a breach is likely to put you at high risk, we will tell you without undue delay and explain what to do."
+      }
+    ]
   },
+  {
+    heading: "12. Children",
+    blocks: [
+      {
+        p: "CMEQbank is for students and qualified staff in medicine and nursing. You must be 18 or over to open your own account. A school may give access to a student under 18 only if it has the permission the law requires. If you think a child has given us data without that permission, tell us and we will delete it."
+      }
+    ]
+  },
+  {
+    heading: "13. Changes",
+    blocks: [
+      {
+        p: "We will post changes here with a new date. We will email you about important changes before they take effect."
+      }
+    ]
+  }
 ];
 
 export default function PrivacyPage() {
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
-      <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-        Privacy Policy
-      </h1>
-      <p className="mt-3 text-sm text-muted-foreground">
-        Last updated {LAST_UPDATED}
-      </p>
-
-      <EcgDivider className="my-10" />
-
-      <div className="space-y-10">
-        {SECTIONS.map((section) => (
-          <section key={section.heading}>
-            <h2 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">
-              {section.heading}
-            </h2>
-
-            {section.body?.map((paragraph) => (
-              <p
-                key={paragraph.slice(0, 32)}
-                className="mt-4 leading-relaxed text-muted-foreground"
-              >
-                {paragraph}
-              </p>
-            ))}
-
-            {section.list && (
-              <ul className="mt-4 space-y-2.5">
-                {section.list.map((item) => (
-                  <li
-                    key={item.slice(0, 32)}
-                    className="flex gap-3 leading-relaxed text-muted-foreground"
-                  >
-                    <span
-                      className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary"
-                      aria-hidden="true"
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        ))}
-      </div>
-
-      <EcgDivider className="my-10" />
-
-      <p className="text-sm text-muted-foreground">
-        See also our{" "}
-        <Link href="/about" className="text-primary underline underline-offset-2">
-          About page
-        </Link>{" "}
-        for who we are and what {SITE_NAME} does.
-      </p>
-    </div>
+    <PolicyPage
+      path="/privacy"
+      title={TITLE}
+      lastUpdated={LAST_UPDATED}
+      sections={SECTIONS}
+    />
   );
 }
