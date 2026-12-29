@@ -17,7 +17,7 @@ import { SocialLinks } from "@/components/marketing/social-links";
 
 const ABOUT_TITLE = "About";
 const ABOUT_DESCRIPTION =
-  "Why we built Complete Medical Examinations Prep (CMEPrep) — the first and only interactive question bank for medical board and exit examinations.";
+  "CMEQbank gives medical graduates smart, affordable exam preparation: original, exam-style questions on predicted high-yield topics, reviewed by Residents.";
 
 export const metadata: Metadata = {
   title: ABOUT_TITLE,
@@ -39,35 +39,138 @@ export const metadata: Metadata = {
   },
 };
 
+type AboutItem = {
+  /** Bold lead-in; the text continues the same sentence or follows it. */
+  lead: string;
+  text: string;
+};
+
 type AboutSection = {
   heading: string;
   /** One paragraph per entry, rendered in order. */
-  body: readonly string[];
+  body?: readonly string[];
+  lists?: readonly {
+    intro?: string;
+    /** Numbered when the order matters. */
+    ordered?: boolean;
+    items: readonly AboutItem[];
+  }[];
 };
+
+const STUDY_HREF = "https://pubmed.ncbi.nlm.nih.gov/39923067/";
 
 /**
  * Page copy lives here rather than inline so adding a section is a data edit.
  *
  * Only sections with real copy belong in this array — an unfinished one must
- * never render placeholder text on a live marketing page. The commented
- * entries below are the agreed shape, waiting on wording.
+ * never render placeholder text on a live marketing page.
  */
 const SECTIONS: readonly AboutSection[] = [
   {
-    heading: "Who are we?",
+    heading: "Our Mission",
     body: [
-      "Complete Medical Examinations Prep (CMEPrep) was created to provide high-quality, practical exam prep tools to students. We offer the most recent recall questions from board exams and develop them for you. We saw frustration and low confidence among exam takers not knowing what to expect to come on exams, so we built the first and only interactive question bank designed just for you! Feel free to join our study groups.",
+      "We want every medical graduate, from the Caribbean to Latin America, Africa and Asia, to study smarter and not just longer. We focus their revision on the topics that matter most.",
     ],
   },
-  // {
-  //   heading: "Our mission",
-  //   body: ["…"],
-  // },
   {
-    heading: "What we offer",
-    body: [
-      "Question banks for seven examinations — CAMC, USMLE, PLAB, NCLEX, MBBS exit exams and the practical OSCE — built from past papers and intern recalls, with a written explanation on every question. Build a ten-question drill or sit a full timed paper, then let the dashboard show you where to focus.",
-      "And when a question raises a question, ask the AI tutor. It answers only from our curated course materials, cites the file and page behind every answer, and tells you when something isn't covered rather than guessing. OSCE stations are marked the same way: write the answer in your own words and an AI examiner grades it against the model answer in seconds.",
+    heading: "What We Do",
+    lists: [
+      {
+        intro:
+          "Our prediction model is built only from legitimate, public sources:",
+        ordered: true,
+        items: [
+          {
+            lead: "Collect.",
+            text: "We gather officially released past papers where an exam body publishes them, plus each exam's official content outline and sample questions.",
+          },
+          {
+            lead: "Organise.",
+            text: "We file every source by exam and by year.",
+          },
+          {
+            lead: "Digitise and clean.",
+            text: "We convert the sources into clean text and break them down by topic.",
+          },
+          {
+            lead: "Tag.",
+            text: "We label each item by topic and system, and match it to the official outline.",
+          },
+          {
+            lead: "Analyse.",
+            text: "AI finds the patterns: which topics come up most often, which are most likely to appear next, with a confidence level for each, and the question styles each topic tends to use.",
+          },
+          {
+            lead: "Write.",
+            text: "Our team writes original, exam-style questions on those predicted high-yield topics with the help of our AI agents.",
+          },
+        ],
+      },
+      {
+        intro: "You practise with the results:",
+        items: [
+          {
+            lead: "Question banks",
+            text: "of original, exam-style questions, weighted toward predicted high-yield topics",
+          },
+          { lead: "An OSCE station bank", text: "for clinical exams" },
+          { lead: "Timed mock exams", text: "with instant scoring" },
+          {
+            lead: "Real-time analytics and study plans",
+            text: "that focus on your weak areas",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    heading: "Our Integrity Promise",
+    lists: [
+      {
+        items: [
+          {
+            lead: "No recalled questions.",
+            text: "We never use, buy or ask for questions remembered from a live exam. Doing so breaks exam rules and could put your own results at risk.",
+          },
+          {
+            lead: "Original content only.",
+            text: "Every question on CMEQbank is written by us.",
+          },
+          {
+            lead: "Honest predictions.",
+            text: "Our predictions are study guidance, not a guarantee of what will appear on your exam.",
+          },
+          {
+            lead: "Independent.",
+            text: "CMEQbank is not affiliated with or endorsed by any exam body.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    heading: "What Sets Us Apart",
+    lists: [
+      {
+        items: [
+          {
+            lead: "AI-powered focus.",
+            text: "We measure what's high-yield instead of guessing.",
+          },
+          {
+            lead: "Made for our region.",
+            text: "We serve students from the Caribbean, Latin America and developing countries, whom the big international question banks often overlook.",
+          },
+          {
+            lead: "Priced for real students.",
+            text: "Full access starts at US$54 a month, and three months costs US$72.",
+          },
+          {
+            lead: "Readiness score:",
+            text: "we ask every student for their exam result, with consent. About all results so far give a margin of roughly ±5 points on a pass rate compared to the results in the question bank.",
+          },
+        ],
+      },
     ],
   },
 ];
@@ -79,21 +182,42 @@ export default async function AboutPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 py-12 sm:py-16">
-      {SECTIONS.map((section, index) => (
+      <section>
+        <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+          About Us
+        </h1>
+        <p className="mt-6 text-lg leading-relaxed text-muted-foreground">
+          CMEQbank was founded in 2017 to give medical graduates smart,
+          affordable exam preparation built for the regions the big providers
+          overlook. Today we are Complete Medical Exams (CME) Prep Inc. We use
+          AI to predict what your exam is most likely to test and have Residents
+          review each question, then help you practice it until you&apos;re
+          ready.{" "}
+          <a
+            href={STUDY_HREF}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary underline underline-offset-2"
+          >
+            Published studies
+          </a>{" "}
+          have shown that AI coupled with medical expert review gives the best
+          outcomes for questions, and this is the approach we use.
+        </p>
+        <p className="mt-8 font-display text-xl font-semibold tracking-tight sm:text-2xl">
+          Predict it. Practise it. Pass it.
+        </p>
+      </section>
+
+      {SECTIONS.map((section) => (
         <section key={section.heading}>
-          {index > 0 && <EcgDivider className="my-12" />}
+          <EcgDivider className="my-12" />
 
-          {index === 0 ? (
-            <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-              {section.heading}
-            </h1>
-          ) : (
-            <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              {section.heading}
-            </h2>
-          )}
+          <h2 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+            {section.heading}
+          </h2>
 
-          {section.body.map((paragraph) => (
+          {section.body?.map((paragraph) => (
             <p
               key={paragraph.slice(0, 32)}
               className="mt-6 text-lg leading-relaxed text-muted-foreground"
@@ -101,8 +225,38 @@ export default async function AboutPage() {
               {paragraph}
             </p>
           ))}
+
+          {section.lists?.map((list) => {
+            const List = list.ordered ? "ol" : "ul";
+            return (
+              <div
+                key={list.items[0].lead}
+                className="mt-6 text-lg leading-relaxed text-muted-foreground"
+              >
+                {list.intro && <p className="mb-4">{list.intro}</p>}
+                <List
+                  className={`space-y-3 pl-6 marker:text-primary ${
+                    list.ordered ? "list-decimal" : "list-disc"
+                  }`}
+                >
+                  {list.items.map((item) => (
+                    <li key={item.lead} className="pl-1">
+                      <strong className="font-semibold text-foreground">
+                        {item.lead}
+                      </strong>{" "}
+                      {item.text}
+                    </li>
+                  ))}
+                </List>
+              </div>
+            );
+          })}
         </section>
       ))}
+
+      <p className="mt-10 text-lg italic text-muted-foreground">
+        Smarter prep. Better outcomes.
+      </p>
 
       <EcgDivider className="my-12" />
 
