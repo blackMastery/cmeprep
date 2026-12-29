@@ -26,7 +26,7 @@ const SECTIONS: readonly PolicySection[] = [
     heading: "1. Who we are",
     blocks: [
       {
-        p: "CMEQbank is a trading name of Complete Medical Exams (CME) Prep Inc. You can reach us at info@cmeqbank.com or on WhatsApp at +1 (917)245 7223."
+        p: "CMEQbank is a trading name of Complete Medical Exams (CME) Prep Inc. You can reach us at info@cmeqbank.com or on WhatsApp at +592 641 9483."
       }
     ]
   },
