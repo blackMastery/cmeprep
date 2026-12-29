@@ -17,8 +17,10 @@ import { ExamAccessRequiredCard } from "@/components/app/exam-access-required-ca
 
 export const metadata: Metadata = { title: "New test" };
 
-export default async function NewTestPage() {
+export default async function NewTestPage(props: PageProps<"/tests/new">) {
   const user = await requireUser();
+  // ?exam= picks the exam in advance, for links such as an exam guide's.
+  const { exam: askedExam } = await props.searchParams;
 
   const supabase = await createClient();
   const [tree, access, plans, { data: osceCounts }, enabledLanguageCodes] =
@@ -119,6 +121,7 @@ export default async function NewTestPage() {
         upsellPlanId={upsellPlanId}
         enabledLanguageCodes={enabledLanguageCodes}
         defaultLanguage={user.profile.preferred_language}
+        initialExamId={typeof askedExam === "string" ? askedExam : null}
       />
     </div>
   );

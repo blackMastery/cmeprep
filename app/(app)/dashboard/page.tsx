@@ -8,6 +8,8 @@ import { firstName } from "@/lib/names";
 import {
   canAccessExam,
   examAccessFor,
+  examDocumentAccessFor,
+  visibleExamsFor,
   type SubscriptionScope,
 } from "@/lib/entitlements-core";
 import { orgGrantContextFrom } from "@/lib/entitlements";
@@ -21,6 +23,7 @@ import { OrgInviteBanner } from "@/components/org/org-invite-banner";
 import { OrgUpsellCard } from "@/components/org/org-upsell-card";
 import { MemberAccessBanner } from "@/components/org/org-access-banners";
 import { AssignmentsCard } from "@/components/dashboard/assignments-card";
+import { ExamGuidesCard } from "@/components/dashboard/exam-guides-card";
 import { ContinueLearningCard } from "@/components/dashboard/continue-learning-card";
 import { PlanCard } from "@/components/dashboard/plan-card";
 import { ReadinessCard } from "@/components/dashboard/readiness-card";
@@ -29,6 +32,7 @@ import { getPlanCard } from "@/lib/plan";
 import { daysUntil } from "@/lib/subscriptions-core";
 import { orgGraceEnd, orgSubscriptionState } from "@/lib/orgs-core";
 import { listExamCatalog } from "@/lib/catalog";
+import { listGuideStatuses } from "@/lib/exam-guides";
 import type { Test, SubjectAccuracy } from "@/lib/supabase/types";
 import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -61,6 +65,8 @@ export default async function DashboardPage() {
     courseCard,
     planCard,
     reviewed,
+    catalog,
+    guides,
   ] = await Promise.all([
     getLifetimeStats(user.id),
     supabase
@@ -85,6 +91,8 @@ export default async function DashboardPage() {
     continueLearning(user.id),
     getPlanCard(user),
     hasReviewed(user.id),
+    listExamCatalog(),
+    listGuideStatuses(),
   ]);
 
   // Only modes the user has actually practised, in learning order.
@@ -138,11 +146,23 @@ export default async function DashboardPage() {
   const entitledExamNames =
     access.kind === "all" || access.org?.allAccess
       ? null
-      : (await listExamCatalog())
+      : catalog
           .filter((exam) =>
             canAccessExam(access, { id: exam.id, orgId: exam.orgId })
           )
           .map((exam) => exam.name);
+
+  // The paid rule, not the practice one above: a trial doesn't open guides.
+  const guideAccess = examDocumentAccessFor(
+    user.profile.role,
+    subscriptions,
+    orgCtx,
+    new Date()
+  );
+  const guideExams = visibleExamsFor(catalog, guideAccess).filter(
+    (exam) =>
+      guides.get(exam.id)?.live && canAccessExam(guideAccess, exam)
+  );
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12">
@@ -257,6 +277,11 @@ export default async function DashboardPage() {
         </div>
         <div className="min-w-0 space-y-6">
           {planCard && <PlanCard data={planCard} />}
+          {guideExams.length > 0 && (
+            <ExamGuidesCard
+              exams={guideExams.map(({ id, name }) => ({ id, name }))}
+            />
+          )}
           {courseCard && <ContinueLearningCard data={courseCard} />}
           {ownReadiness && <ReadinessCard own={ownReadiness} />}
           {membership && memberAssignments && (

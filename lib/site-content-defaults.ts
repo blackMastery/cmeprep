@@ -28,6 +28,11 @@ export const SITE_CONTENT_DEFAULTS: SiteContent = {
       "CMEQbank is an independent study service. It is not affiliated with, endorsed by or approved by any examination body, including those that run the CAMC, USMLE, PLAB and NCLEX examinations. Exam names belong to their owners. Our questions are for study only and do not guarantee a result.",
   },
 
+  guideNotice: {
+    title: "Please note",
+    body: "Fees, dates and centres change, so confirm them on the linked official page before you pay or travel.\n\nCMEQbank prediction questions are study guidance, not a guarantee. They are original practice questions on likely topics. They are not real, leaked or recalled exam questions, and nobody can know what will appear in your exam. CMEQbank is not affiliated with or endorsed by any of the organisations named in this guide.",
+  },
+
   home: {
     badge: "New · an AI tutor that cites its sources",
     headline: "Pass your Medical Board\nand Exit Examinations",

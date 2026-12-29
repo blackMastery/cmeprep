@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
 import { listExamCards } from "@/lib/admin/taxonomy";
 import { ExamManager } from "@/components/admin/exam-manager";
+import { listGuideStatuses } from "@/lib/exam-guides";
+import { guideLabel } from "@/lib/exam-guides-core";
 
 export const metadata: Metadata = { title: "Exams" };
 
 export default async function AdminExamsPage() {
-  const exams = await listExamCards();
+  const [cards, guides] = await Promise.all([
+    listExamCards(),
+    listGuideStatuses(),
+  ]);
+  const now = new Date();
+  const exams = cards.map((exam) => ({
+    ...exam,
+    guide: guideLabel(guides.get(exam.id), now),
+  }));
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">

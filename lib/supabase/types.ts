@@ -107,6 +107,29 @@ export type ExamDocument = Timestamps & {
   deleted_at: string | null;
 };
 
+/** One saved version of an exam's guide. Append-only; what students read is
+ * decided by exam_guide_status. Rules: lib/exam-guides-core.ts. */
+export type ExamGuideRow = {
+  exam_id: string;
+  version: number;
+  state: "draft" | "published" | "withdrawn";
+  subtitle: string;
+  about: string;
+  questions_help: string;
+  checked_on: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+/** View: one row per exam with a guide, without its text. */
+export type ExamGuideStatusRow = {
+  exam_id: string;
+  latest_version: number;
+  latest_state: ExamGuideRow["state"];
+  live_version: number | null;
+  live_checked_on: string | null;
+};
+
 export type Subject = Timestamps & {
   id: string;
   specialty_id: string;
@@ -1251,6 +1274,7 @@ export type Database = {
       site_content_versions: Table<SiteContentRow>;
       exams: Table<Exam>;
       exam_documents: Table<ExamDocument>;
+      exam_guide_versions: Table<ExamGuideRow>;
       specialties: Table<Specialty>;
       subjects: Table<Subject>;
       questions: Table<Question>;
@@ -1318,6 +1342,7 @@ export type Database = {
       notification_preferences: Table<NotificationPreferences>;
     };
     Views: {
+      exam_guide_status: View<ExamGuideStatusRow>;
       question_options_public: View<QuestionOptionPublic>;
       course_question_options_public: View<CourseQuestionOptionPublic>;
       user_stats: View<UserStats>;

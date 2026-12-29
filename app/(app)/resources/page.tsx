@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download, FileText, Lock } from "lucide-react";
+import { ArrowRight, BookMarked, Download, FileText, Lock } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { listExamCatalog } from "@/lib/catalog";
 import { listActivePlans, upsellPlan } from "@/lib/plans";
@@ -12,6 +12,8 @@ import {
   type ExamDocumentSummary,
 } from "@/lib/exam-documents";
 import { documentKindLabel, formatFileSize } from "@/lib/exam-documents-core";
+import { listGuideStatuses } from "@/lib/exam-guides";
+import { guideDate, guidePath } from "@/lib/exam-guides-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,7 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 export const metadata: Metadata = { title: "Resources" };
 
 /**
- * Syllabus and reference material, per exam.
+ * The exam guide, syllabus and reference material, per exam.
  *
  * Access is the PAID rule (examDocumentAccessFor), not the practice rule: a
  * trial allowance lets you sit questions, it does not buy the client's
@@ -31,10 +33,11 @@ export const metadata: Metadata = { title: "Resources" };
 export default async function ResourcesPage() {
   const user = await requireUser();
 
-  const [catalog, access, plans] = await Promise.all([
+  const [catalog, access, plans, guides] = await Promise.all([
     listExamCatalog(),
     getExamDocumentAccess(user),
     listActivePlans(),
+    listGuideStatuses(),
   ]);
 
   // visibleExamsFor keys public visibility off is_active, so active exams
@@ -68,8 +71,9 @@ export default async function ResourcesPage() {
       count: unlockedIds.has(exam.id)
         ? (byExam.get(exam.id) ?? []).length
         : (lockedCounts.get(exam.id) ?? 0),
+      guideCheckedOn: guides.get(exam.id)?.live?.checkedOn ?? null,
     }))
-    .filter((row) => row.count > 0);
+    .filter((row) => row.count > 0 || row.guideCheckedOn !== null);
 
   const planId = upsellPlan(plans)?.id ?? null;
 
@@ -80,8 +84,8 @@ export default async function ResourcesPage() {
           Resources
         </h1>
         <p className="mt-1 text-muted-foreground">
-          Syllabus documents and reference material for the examinations you
-          have access to.
+          Exam guides, syllabus documents and reference material for the
+          examinations you have access to.
         </p>
       </header>
 
@@ -93,8 +97,8 @@ export default async function ResourcesPage() {
               aria-hidden
             />
             <p className="mt-3 text-sm text-muted-foreground">
-              No documents have been published yet. They&apos;ll appear here as
-              soon as they are.
+              No guides or documents have been published yet. They&apos;ll appear
+              here as soon as they are.
             </p>
           </CardContent>
         </Card>
@@ -104,9 +108,11 @@ export default async function ResourcesPage() {
             row.unlocked ? (
               <UnlockedExamCard
                 key={row.exam.id}
+                id={row.exam.id}
                 name={row.exam.name}
                 code={row.exam.code}
                 documents={row.documents}
+                guideCheckedOn={row.guideCheckedOn}
               />
             ) : (
               <LockedExamCard
@@ -114,6 +120,7 @@ export default async function ResourcesPage() {
                 name={row.exam.name}
                 code={row.exam.code}
                 count={row.count}
+                hasGuide={row.guideCheckedOn !== null}
                 href={planId ? `/checkout/${planId}?exam=${row.exam.id}` : null}
               />
             )
@@ -138,13 +145,18 @@ function ExamHeading({ name, code }: { name: string; code: string | null }) {
 }
 
 function UnlockedExamCard({
+  id,
   name,
   code,
   documents,
+  guideCheckedOn,
 }: {
+  id: string;
   name: string;
   code: string | null;
   documents: ExamDocumentSummary[];
+  /** Null when the exam has no published guide. */
+  guideCheckedOn: string | null;
 }) {
   return (
     <Card className="[--card-spacing:--spacing(5)]">
@@ -152,6 +164,27 @@ function UnlockedExamCard({
         <ExamHeading name={name} code={code} />
 
         <ul className="space-y-2">
+          {guideCheckedOn && (
+            <li>
+              <Link
+                href={guidePath(id)}
+                className="flex items-center gap-3 rounded-xl border border-border bg-secondary/40 px-4 py-3 transition-colors hover:bg-secondary/70"
+              >
+                <BookMarked className="size-4 shrink-0 text-primary" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">Exam guide</span>
+                  <span className="block text-xs text-muted-foreground">
+                    How to apply, what is tested and how to prepare · Facts
+                    checked on {guideDate(guideCheckedOn)}
+                  </span>
+                </span>
+                <ArrowRight
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+              </Link>
+            </li>
+          )}
           {documents.map((doc) => (
             <li key={doc.id}>
               <a
@@ -199,13 +232,19 @@ function LockedExamCard({
   name,
   code,
   count,
+  hasGuide,
   href,
 }: {
   name: string;
   code: string | null;
   count: number;
+  hasGuide: boolean;
   href: string | null;
 }) {
+  const included = [
+    hasGuide && "Exam guide",
+    count > 0 && `${count} document${count === 1 ? "" : "s"}`,
+  ].filter(Boolean);
   return (
     <Card className="[--card-spacing:--spacing(5)]">
       <CardContent className="flex flex-wrap items-center justify-between gap-3">
@@ -213,8 +252,8 @@ function LockedExamCard({
           <ExamHeading name={name} code={code} />
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <Lock className="size-3.5 shrink-0" aria-hidden />
-            {count} document{count === 1 ? "" : "s"} — included with a
-            subscription to this examination.
+            {included.join(" and ")} included with a subscription to this
+            examination.
           </p>
         </div>
         {href && (

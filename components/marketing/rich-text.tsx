@@ -91,25 +91,40 @@ const pageHeading: Components["h2"] = ({ children }) => (
   </>
 );
 
-const VARIANTS: Record<"policy" | "page", Components> = {
-  policy: {
-    ...SHARED,
-    h1: policyHeading,
-    h2: policyHeading,
-    p: ({ children }) => (
-      <p className="mt-4 leading-relaxed text-muted-foreground">{children}</p>
-    ),
-    ul: ({ children }) => (
-      <ul className="mt-4 list-disc space-y-2.5 pl-5 leading-relaxed text-muted-foreground marker:text-primary">
-        {children}
-      </ul>
-    ),
-    ol: ({ children }) => (
-      <ol className="mt-4 list-decimal space-y-2.5 pl-5 leading-relaxed text-muted-foreground marker:text-primary">
-        {children}
-      </ol>
-    ),
-    li: ({ children }) => <li className="pl-1">{children}</li>,
+/** A guide's section titles are <h2>, so headings inside one start at <h3>. */
+const guideHeading: Components["h2"] = ({ children }) => (
+  <h3 className="mt-6 font-display text-lg font-semibold">{children}</h3>
+);
+
+type Variant = "policy" | "page" | "guide";
+
+const POLICY: Components = {
+  ...SHARED,
+  h1: policyHeading,
+  h2: policyHeading,
+  p: ({ children }) => (
+    <p className="mt-4 leading-relaxed text-muted-foreground">{children}</p>
+  ),
+  ul: ({ children }) => (
+    <ul className="mt-4 list-disc space-y-2.5 pl-5 leading-relaxed text-muted-foreground marker:text-primary">
+      {children}
+    </ul>
+  ),
+  ol: ({ children }) => (
+    <ol className="mt-4 list-decimal space-y-2.5 pl-5 leading-relaxed text-muted-foreground marker:text-primary">
+      {children}
+    </ol>
+  ),
+  li: ({ children }) => <li className="pl-1">{children}</li>,
+};
+
+const VARIANTS: Record<Variant, Components> = {
+  policy: POLICY,
+  guide: {
+    ...POLICY,
+    h1: guideHeading,
+    h2: guideHeading,
+    h3: ({ children }) => <h4 className="mt-5 font-semibold">{children}</h4>,
   },
   page: {
     ...SHARED,
@@ -143,11 +158,11 @@ export function RichText({
   variant,
 }: {
   children: string;
-  variant: "policy" | "page";
+  variant: Variant;
 }) {
   return (
     // An About page heading brings its divider, which keeps its space above.
-    <div className={variant === "policy" ? "[&>:first-child]:mt-0" : undefined}>
+    <div className={variant === "page" ? undefined : "[&>:first-child]:mt-0"}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkLineBreaks]}
         components={VARIANTS[variant]}

@@ -25,6 +25,7 @@ export const ADMIN_HOW_TO_TOPICS = [
       { id: "structure", label: "How content is organised" },
       { id: "create", label: "Create an exam" },
       { id: "scoring", label: "Choose the scoring" },
+      { id: "guide", label: "Write the exam guide" },
       { id: "documents", label: "Add documents" },
       { id: "sale", label: "Put it on sale or withdraw it" },
       { id: "remove", label: "Rename, reorder or delete" },

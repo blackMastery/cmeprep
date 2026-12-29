@@ -30,9 +30,11 @@ import { ExamDocumentsCard } from "@/components/admin/exam-documents-card";
 export function ExamDetail({
   exam,
   documents,
+  hasGuide,
 }: {
   exam: ExamWithSpecialties;
   documents: ExamDocumentSummary[];
+  hasGuide: boolean;
 }) {
   const [specialtyState, specialtyAction] = useActionState<AdminState, FormData>(
     createSpecialty,
@@ -118,7 +120,11 @@ export function ExamDetail({
         </CardContent>
       </Card>
 
-      <DangerZone exam={exam} documentCount={documents.length} />
+      <DangerZone
+        exam={exam}
+        documentCount={documents.length}
+        hasGuide={hasGuide}
+      />
     </div>
   );
 }
@@ -274,9 +280,11 @@ function AvailabilityRow({ exam }: { exam: ExamWithSpecialties }) {
 function DangerZone({
   exam,
   documentCount,
+  hasGuide,
 }: {
   exam: ExamWithSpecialties;
   documentCount: number;
+  hasGuide: boolean;
 }) {
   const [deleteState, deleteAction] = useActionState<AdminState, FormData>(
     deleteExam,
@@ -305,7 +313,9 @@ function DangerZone({
                 ? `${exam.name} still has ${documentCount} document${
                     documentCount === 1 ? "" : "s"
                   }. Delete them first, so their files are removed from storage too.`
-                : "This exam holds no specialties, subscriptions or documents, so deleting it loses nothing else."}
+                : `This exam holds no specialties, subscriptions or documents, so deleting it loses ${
+                    hasGuide ? "only its guide" : "nothing else"
+                  }.`}
         </p>
         <FormMessage error={deleteState?.error} />
         <form action={deleteAction}>
@@ -318,7 +328,9 @@ function DangerZone({
             title={`Delete "${exam.name}"?`}
             confirmLabel="Delete exam"
             irreversible
-            description="This permanently deletes the exam and returns you to the exam list."
+            description={`This permanently deletes the exam${
+              hasGuide ? " and its guide" : ""
+            } and returns you to the exam list.`}
           >
             <Trash2 data-icon="inline-start" />
             Delete exam

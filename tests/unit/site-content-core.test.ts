@@ -42,7 +42,11 @@ describe("seed migration", () => {
   const rows = [...sql.matchAll(/\('(\w+)', 1, \$copy\$([\s\S]*?)\$copy\$::jsonb/g)];
 
   it("stores every page once, in a form the site accepts", () => {
-    expect(rows.map(([, key]) => key).sort()).toEqual([...CONTENT_KEYS].sort());
+    // Pages added after the seed start from their built-in copy.
+    const later = ["guideNotice"];
+    expect(rows.map(([, key]) => key).sort()).toEqual(
+      CONTENT_KEYS.filter((key) => !later.includes(key)).sort()
+    );
     for (const [, key, json] of rows) {
       if (!isContentKey(key)) throw new Error(key);
       expect(checkContent(key, JSON.parse(json)).errors, key).toEqual({});

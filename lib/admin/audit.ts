@@ -176,7 +176,11 @@ export type AuditAction =
   // Site copy, policies and contact details (/admin/settings). meta carries
   // the page key, the new version and which fields changed; the text itself
   // is in site_content_versions, which keeps every version.
-  | "site_content.update";
+  | "site_content.update"
+  // Exam guides. meta carries the version; exam_guide_versions keeps the text.
+  | "exam_guide.save_draft"
+  | "exam_guide.publish"
+  | "exam_guide.unpublish";
 
 /**
  * Append an admin action to `audit_logs`.

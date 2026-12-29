@@ -2,8 +2,9 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
-import type { ExamCard } from "@/lib/admin/taxonomy";
+import { ArrowRight, BookMarked, Plus } from "lucide-react";
+import type { ExamCard as TaxonomyCard } from "@/lib/admin/taxonomy";
+import type { GuideLabel } from "@/lib/exam-guides-core";
 import { createExam } from "@/app/admin/exams/actions";
 import type { AdminState } from "@/app/admin/subjects/actions";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,10 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { FormMessage } from "@/components/auth/form-parts";
 import { AdminSubmit } from "@/components/admin/form-parts";
+import { GuideBadge } from "@/components/admin/guide-badge";
 import { ExamReorderButtons } from "@/components/admin/exam-detail";
+
+type ExamCard = TaxonomyCard & { guide: GuideLabel };
 
 /**
  * The index is a summary board: each card says what an exam holds and links
@@ -55,6 +59,10 @@ export function ExamManager({ exams }: { exams: ExamCard[] }) {
             <AdminSubmit>
               <Plus data-icon="inline-start" />
               Add exam
+            </AdminSubmit>
+            <AdminSubmit variant="outline-muted" name="next" value="guide">
+              <BookMarked data-icon="inline-start" />
+              Create and write guide
             </AdminSubmit>
           </form>
         </CardContent>
@@ -115,6 +123,7 @@ function ExamSummaryCard({
           )}
           {/* Only the exception is worth a badge — "on sale" is the norm. */}
           {!exam.is_active && <Badge variant="secondary">Not for sale</Badge>}
+          <GuideBadge label={exam.guide} />
         </CardDescription>
         <CardAction className="relative z-10">
           <ExamReorderButtons

@@ -83,10 +83,10 @@ export function StudyTools() {
       <GuideSection id="resources" title="Resources">
         <p>
           <PageLink href="/resources">Resources</PageLink>{" "}
-          has syllabus and
-          reference documents for your exam. Select a document to download it. You
-          need paid access to the exam: a free trial shows how many documents there
-          are, but you can&apos;t open them.
+          has your exam&apos;s guide, which explains how to apply, what is tested and
+          how to prepare. It also has syllabus and reference documents. Select a
+          document to download it. You need paid access to the exam: a free trial
+          shows what is included, but you can&apos;t open it.
         </p>
       </GuideSection>
     </>

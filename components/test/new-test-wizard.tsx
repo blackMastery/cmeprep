@@ -82,6 +82,7 @@ export function NewTestWizard({
   upsellPlanId,
   enabledLanguageCodes = [],
   defaultLanguage = null,
+  initialExamId = null,
 }: {
   exams: WizardExam[];
   /** Plan to send locked-exam upsells to; null when nothing is purchasable. */
@@ -90,6 +91,8 @@ export function NewTestWizard({
   enabledLanguageCodes?: string[];
   /** profiles.preferred_language — the select's starting value. */
   defaultLanguage?: string | null;
+  /** Exam to start with, from a link. Ignored if unknown or locked. */
+  initialExamId?: string | null;
 }) {
   const router = useRouter();
 
@@ -109,15 +112,16 @@ export function NewTestWizard({
 
   const [stepIndex, setStepIndex] = useState(0);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [examId, setExamId] = useState<string | null>(
-    unlocked.length === 1 ? unlocked[0].id : null
-  );
+  const preselected =
+    unlocked.find((e) => e.id === initialExamId) ??
+    (unlocked.length === 1 ? unlocked[0] : null);
+  const [examId, setExamId] = useState<string | null>(preselected?.id ?? null);
   const [subjectIds, setSubjectIds] = useState<string[]>([]);
   // A preselected metered exam starts at its cap, not 20 — selectExam never
   // runs for it, so nothing else would clamp the default.
   const [numQuestions, setNumQuestions] = useState(() =>
-    unlocked.length === 1 && unlocked[0].questionCap !== null
-      ? Math.min(20, unlocked[0].questionCap)
+    preselected && preselected.questionCap !== null
+      ? Math.min(20, preselected.questionCap)
       : 20
   );
   const [difficulty, setDifficulty] =

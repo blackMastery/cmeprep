@@ -435,6 +435,22 @@ export const CONTENT_PAGES = {
       { title: "Search engines", fields: { description: SEARCH_DESCRIPTION } },
     ],
   },
+  guideNotice: {
+    title: "Exam guide notice",
+    summary: "The note under every exam guide.",
+    section: "Pages",
+    path: "/resources",
+    groups: [
+      {
+        title: "Notice",
+        hint: "Only people who can read a guide see this.",
+        fields: {
+          title: { kind: "text", label: "Heading", max: 80 },
+          body: { kind: "markdown", label: "Text", max: 3000 },
+        },
+      },
+    ],
+  },
   terms: {
     title: "Terms of use",
     summary: "The agreement people accept when they sign up.",

@@ -62,6 +62,12 @@ examinations. Next.js 16 (App Router) + Supabase + Tailwind v4 + shadcn/ui.
   live in a private bucket and are served by short-lived signed URLs minted
   only after the entitlement check.
 
+- **Exam guides** — how to apply, what is tested and how the questions help,
+  one per exam, written at `/admin/exams/[id]/guide` and read at
+  `/resources/guides/[examId]`. Paid like the documents. Drafts, publishing
+  and earlier versions; admins see a flag when the facts were last checked
+  over 90 days ago. Design: [exam-guides-spec.md](exam-guides-spec.md).
+
 - **Admin** — role-gated `/admin`: subjects CRUD with reorder and
   safe delete, question list (search, filters, pagination), question editor
   with dynamic option rows and a live student preview, publish/draft, soft

@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { saveContentAction } from "@/app/admin/settings/actions";
+import { LazyRichTextEditor } from "@/components/admin/rich-text-editor-lazy";
 import { FormMessage } from "@/components/auth/form-parts";
 import { RichText } from "@/components/marketing/rich-text";
 import { Button } from "@/components/ui/button";
@@ -29,19 +29,6 @@ import {
   type StringField,
 } from "@/lib/site-content-core";
 import { cn } from "@/lib/utils";
-
-/** Only a few settings pages have long text, so the editor loads on those. */
-const RichTextEditor = dynamic(
-  () => import("@/components/admin/rich-text-editor"),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="flex h-52 items-center justify-center rounded-lg border border-input text-sm text-muted-foreground">
-        Loading the editor…
-      </div>
-    ),
-  }
-);
 
 type Variant = "policy" | "page";
 
@@ -494,7 +481,7 @@ function MarkdownInput({
       )}
       {/* Hidden, not removed, so a look at the preview keeps the undo steps. */}
       <div hidden={showPreview}>
-        <RichTextEditor
+        <LazyRichTextEditor
           id={id}
           value={value}
           disabled={disabled}

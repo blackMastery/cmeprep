@@ -210,6 +210,17 @@ syllabus. Locked exams may show a document COUNT and never a title. Paths are
 client-supplied and read with the service-role client, so
 `isExamDocumentPath` / `examDocumentPathExamId` must gate every one of them.
 
+### Exam guides
+
+One guide per exam in `exam_guide_versions`: append-only and service-role
+only. Draft, publish and unpublish each insert a version. Students read the
+newest row that is not a draft, if it is `published`; the
+`exam_guide_status` view states that rule for every list, without the text.
+`getExamGuideFor` (`lib/exam-guides.ts`) is the only function that returns
+guide text outside `/admin`, and it applies the PAID rule
+(`examDocumentAccessFor`) itself. Locked readers may learn that a guide
+exists, never its subtitle or text. Rules are in `lib/exam-guides-core.ts`.
+
 ### On-demand translation
 
 Question text is translated ONE question at a time, when a student presses

@@ -76,6 +76,10 @@ export async function createExam(
 
   await audit(user.id, "exam.create", data.id, { name: parsed.data.name });
   revalidateTaxonomy();
+  // The "Create and write guide" button.
+  if (formData.get("next") === "guide") {
+    redirect(`/admin/exams/${data.id}/guide`);
+  }
   return { success: `Created ${parsed.data.name}.` };
 }
 
