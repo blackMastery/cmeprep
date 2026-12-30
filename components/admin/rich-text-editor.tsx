@@ -17,6 +17,8 @@ import {
   Table as TableIcon,
   Undo2,
 } from "lucide-react";
+import { toast } from "sonner";
+import { GuideImageTool } from "@/components/admin/guide-image-tool";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,6 +35,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  countForeignImages,
+  guideImageExtension,
   linkHref,
   normalizePastedHeadings,
   RICH_TEXT_EXTENSIONS,
@@ -72,6 +76,17 @@ const PlaceholderHighlight = Extension.create({
 
 const EXTENSIONS = [...RICH_TEXT_EXTENSIONS, PlaceholderHighlight];
 
+/** Where pasted or dropped pictures go: nowhere, and the admin is told. */
+function reportSkippedImages(count: number) {
+  if (count === 0) return;
+  toast.warning(
+    `${count} picture${count === 1 ? " was" : "s were"} left out. Add ${count === 1 ? "it" : "them"} with the image button.`
+  );
+}
+
+const imageCount = (files: FileList | undefined) =>
+  [...(files ?? [])].filter((file) => file.type.startsWith("image/")).length;
+
 /**
  * Formatting editor for a Markdown field. `value` is read once, when it
  * mounts; after that the editor holds the text and reports it as Markdown.
@@ -82,6 +97,7 @@ export default function RichTextEditor({
   disabled,
   invalid,
   placeholders,
+  imagesFor,
   onChange,
 }: {
   /** The visible label is `${id}-label` and the note under it `${id}-note`. */
@@ -90,6 +106,8 @@ export default function RichTextEditor({
   disabled: boolean;
   invalid: boolean;
   placeholders: PlaceholderValues | null;
+  /** A free guide's id. Without it the text can't hold images. */
+  imagesFor?: string;
   onChange: (markdown: string) => void;
 }) {
   // The editor writes some Markdown differently (table spacing, escapes).
@@ -97,8 +115,12 @@ export default function RichTextEditor({
   // would claim unsaved changes when nothing differs.
   const start = useRef({ stored: value, written: "" });
 
+  const [extensions] = useState(() =>
+    imagesFor ? [...EXTENSIONS, guideImageExtension(imagesFor)] : EXTENSIONS
+  );
+
   const editor = useEditor({
-    extensions: EXTENSIONS,
+    extensions,
     content: value,
     contentType: "markdown",
     immediatelyRender: false,
@@ -112,7 +134,28 @@ export default function RichTextEditor({
       onChange(markdown === written ? stored : markdown);
     },
     editorProps: {
-      transformPastedHTML: normalizePastedHeadings,
+      transformPastedHTML: (html) => {
+        if (imagesFor) reportSkippedImages(countForeignImages(html));
+        return normalizePastedHeadings(html);
+      },
+      handlePaste: (_, event) => {
+        // A copied picture. Text from Word carries a picture of itself too,
+        // so this is only for a paste with no text.
+        const data = event.clipboardData;
+        const count = imageCount(data?.files);
+        if (!imagesFor || count === 0 || data?.types.includes("text/html")) {
+          return false;
+        }
+        reportSkippedImages(count);
+        return true;
+      },
+      handleDrop: (_, event) => {
+        const count = imageCount(event.dataTransfer?.files);
+        if (!imagesFor || count === 0) return false;
+        event.preventDefault();
+        reportSkippedImages(count);
+        return true;
+      },
       attributes: {
         id,
         role: "textbox",
@@ -136,7 +179,12 @@ export default function RichTextEditor({
     >
       {editor ? (
         <>
-          <Toolbar editor={editor} disabled={disabled} placeholders={placeholders} />
+          <Toolbar
+            editor={editor}
+            disabled={disabled}
+            placeholders={placeholders}
+            imagesFor={imagesFor}
+          />
           <EditorContent
             editor={editor}
             className="max-h-[60svh] overflow-y-auto"
@@ -153,10 +201,12 @@ function Toolbar({
   editor,
   disabled,
   placeholders,
+  imagesFor,
 }: {
   editor: Editor;
   disabled: boolean;
   placeholders: PlaceholderValues | null;
+  imagesFor?: string;
 }) {
   const state = useEditorState({
     editor,
@@ -217,6 +267,13 @@ function Toolbar({
         onClick={() => editor.chain().focus().toggleItalic().run()}
       />
       <LinkTool editor={editor} active={state.link} disabled={disabled} />
+      {imagesFor && (
+        <GuideImageTool
+          editor={editor}
+          guideId={imagesFor}
+          disabled={disabled || state.table}
+        />
+      )}
       {/* Lists, quotes and tables can't go inside a Markdown table cell. */}
       <Tool
         label="Bulleted list"

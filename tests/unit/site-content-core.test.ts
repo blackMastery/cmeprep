@@ -43,7 +43,7 @@ describe("seed migration", () => {
 
   it("stores every page once, in a form the site accepts", () => {
     // Pages added after the seed start from their built-in copy.
-    const later = ["guideNotice"];
+    const later = ["guideNotice", "freeGuideNotice"];
     expect(rows.map(([, key]) => key).sort()).toEqual(
       CONTENT_KEYS.filter((key) => !later.includes(key)).sort()
     );

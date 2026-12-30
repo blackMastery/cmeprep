@@ -34,6 +34,7 @@ const allOn: NotificationPrefs = {
   assignment_reminders: true,
   report_updates: true,
   weekly_digest: true,
+  new_guides: true,
   org_admin_events: true,
   org_assignment_summary: true,
   admin_operations: true,
@@ -43,6 +44,7 @@ const allOff: NotificationPrefs = {
   assignment_reminders: false,
   report_updates: false,
   weekly_digest: false,
+  new_guides: false,
   org_admin_events: false,
   org_assignment_summary: false,
   admin_operations: false,
@@ -71,8 +73,13 @@ describe("registry", () => {
     for (const c of NOTIFICATION_CATEGORIES) expect(used.has(c)).toBe(true);
   });
 
-  it("defaults match the migration: everything on except the digest", () => {
-    expect(DEFAULT_PREFERENCES).toEqual({ ...allOn, weekly_digest: false });
+  it("defaults match the migration: everything on except the digest and guide emails", () => {
+    expect(DEFAULT_PREFERENCES).toEqual({
+      ...allOn,
+      weekly_digest: false,
+      // Opt-in: the privacy policy says so.
+      new_guides: false,
+    });
   });
 
   it("guards recognise their own registries", () => {

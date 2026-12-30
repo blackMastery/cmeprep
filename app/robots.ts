@@ -22,6 +22,7 @@ export default function robots(): MetadataRoute.Robots {
         "/profile",
         "/bookmarks",
         "/tests",
+        "/guides",
         "/checkout",
         "/auth/",
         "/banned",

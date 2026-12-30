@@ -190,7 +190,8 @@ export function prefsOf(
 ): NotificationPrefs {
   if (!row) return { ...DEFAULT_PREFERENCES };
   const out = { ...DEFAULT_PREFERENCES };
-  for (const c of NOTIFICATION_CATEGORIES) out[c] = row[c];
+  // A column the database doesn't have yet reads as its default.
+  for (const c of NOTIFICATION_CATEGORIES) out[c] = row[c] ?? out[c];
   return out;
 }
 
@@ -205,6 +206,30 @@ export async function ensurePreferences(
 ): Promise<NotificationPreferences | null> {
   const rows = await preferencesFor(admin, [userId]);
   return rows.get(userId) ?? null;
+}
+
+/**
+ * Someone asked for "new guide" emails (sign-up box or the Guides page). The
+ * date is the record of their consent. Returns false if it wasn't saved.
+ */
+export async function optInToNewGuides(
+  admin: AdminClient,
+  userId: string
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  const { error } = await admin
+    .from("notification_preferences")
+    .upsert(
+      {
+        user_id: userId,
+        new_guides: true,
+        new_guides_consent_at: now,
+        updated_at: now,
+      },
+      { onConflict: "user_id" }
+    );
+  if (error) console.error("new_guides_opt_in_failed", { userId, error });
+  return !error;
 }
 
 const IN_CHUNK = 200;
@@ -316,6 +341,7 @@ export async function unsubscribeByToken(
     updated_at: new Date().toISOString(),
   };
   patch[category] = false;
+  if (category === "new_guides") patch.new_guides_consent_at = null;
   const { data, error } = await createAdminClient()
     .from("notification_preferences")
     .update(patch)

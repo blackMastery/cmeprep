@@ -26,6 +26,7 @@ export const NOTIFICATION_CATEGORIES = [
   "assignment_reminders",
   "report_updates",
   "weekly_digest",
+  "new_guides",
   "org_admin_events",
   "org_assignment_summary",
   "admin_operations",
@@ -33,16 +34,18 @@ export const NOTIFICATION_CATEGORIES = [
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
 
-/** The six toggles, as the profile card and the worker see them. */
+/** The toggles, as the profile card and the worker see them. */
 export type NotificationPrefs = Record<NotificationCategory, boolean>;
 
-/** Mirrors the column defaults in 20260909000001 — stated once here so an
+/** Mirrors the column defaults in the migrations — stated once here so an
  * absent preferences row and a fresh one behave identically. */
 export const DEFAULT_PREFERENCES: NotificationPrefs = {
   expiry_reminders: true,
   assignment_reminders: true,
   report_updates: true,
   weekly_digest: false,
+  // The privacy policy promises study tips only to people who ticked a box.
+  new_guides: false,
   org_admin_events: true,
   org_assignment_summary: true,
   admin_operations: true,
@@ -77,6 +80,12 @@ export const CATEGORY_LABEL: Record<
   weekly_digest: {
     title: "Weekly summary",
     description: "A Monday recap of last week's practice, streak and weak areas.",
+    org: false,
+    admin: false,
+  },
+  new_guides: {
+    title: "New guides",
+    description: "When we publish a free guide on applying for or preparing for an exam.",
     org: false,
     admin: false,
   },
@@ -131,6 +140,7 @@ export const EMAIL_TEMPLATES = [
   "report_resolved",
   "org_question_reported",
   "weekly_digest",
+  "guide_published",
   "admin_contact_message",
   "admin_question_reported",
   "admin_review_submitted",
@@ -177,6 +187,7 @@ export const TEMPLATE_CATEGORY: Record<
   report_resolved: "report_updates",
   org_question_reported: "org_admin_events",
   weekly_digest: "weekly_digest",
+  guide_published: "new_guides",
   admin_contact_message: "admin_operations",
   admin_question_reported: "admin_operations",
   admin_review_submitted: "admin_operations",
@@ -218,6 +229,7 @@ export const TEMPLATE_AUDIENCE: Record<EmailTemplate, TemplateAudience> = {
   report_resolved: "user",
   org_question_reported: "org_admin",
   weekly_digest: "user",
+  guide_published: "user",
   admin_contact_message: "platform_admin",
   admin_question_reported: "platform_admin",
   admin_review_submitted: "platform_admin",
@@ -353,6 +365,15 @@ export type EmailPayloads = {
     stem: string;
     category: string | null;
     reportsPath: string;
+  };
+  guide_published: {
+    /** Lets an unpublish find the emails that haven't gone yet. */
+    guideId: string;
+    slug: string;
+    title: string;
+    summary: string;
+    /** null for a general guide. */
+    examName: string | null;
   };
   weekly_digest: {
     weekLabel: string;
@@ -496,6 +517,9 @@ export const dedupeKey = {
     `report_resolved:${userId}:${anchorReportId}`,
   orgQuestionReported: (reportId: string, adminId: string) =>
     `org_report:${reportId}:${adminId}`,
+  /** No version in it: a guide is announced once, however often it changes. */
+  guidePublished: (guideId: string, userId: string) =>
+    `guide_published:${guideId}:${userId}`,
   digest: (userId: string, weekStart: string) => `digest:${userId}:${weekStart}`,
   adminContact: (messageId: string, adminId: string) =>
     `admin_contact:${messageId}:${adminId}`,
@@ -970,6 +994,18 @@ function draftFor<T extends EmailTemplate>(
         cta: d.hasPlan
           ? { label: "Open this week's plan", path: "/plan" }
           : { label: "Start a test", path: "/tests/new" },
+      };
+    }
+    case "guide_published": {
+      const d = p as EmailPayloads["guide_published"];
+      return {
+        subject: `New guide: ${d.title}`,
+        heading: d.title,
+        paragraphs: [
+          d.summary,
+          `This ${d.examName ? `${d.examName} ` : ""}guide is free to read with your ${SITE_NAME} account.`,
+        ],
+        cta: { label: "Read the guide", path: `/guides/${d.slug}` },
       };
     }
     case "admin_contact_message": {

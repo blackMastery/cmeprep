@@ -156,12 +156,14 @@ export async function updateNotificationPreferences(
 ): Promise<ProfileState> {
   const user = await requireUser();
 
-  const patch: Record<string, boolean> = {};
+  const patch: Record<string, boolean | string | null> = {};
   for (const category of NOTIFICATION_CATEGORIES) {
     if (!formData.has(`shown_${category}`)) continue;
     patch[category] = formData.get(category) === "on";
   }
   if (Object.keys(patch).length === 0) return { error: "Nothing to save." };
+  // When they asked for guide emails: kept while on, cleared when off.
+  if (patch.new_guides === false) patch.new_guides_consent_at = null;
 
   // Admin client after requireUser (the requestLanguage precedent): the row
   // is created lazily with its unsubscribe token, which a plain RLS upsert
@@ -175,6 +177,13 @@ export async function updateNotificationPreferences(
     );
   if (error) {
     return { error: "Could not save your email settings. Try again." };
+  }
+  if (patch.new_guides === true) {
+    await admin
+      .from("notification_preferences")
+      .update({ new_guides_consent_at: new Date().toISOString() })
+      .eq("user_id", user.id)
+      .is("new_guides_consent_at", null);
   }
 
   revalidatePath("/profile");

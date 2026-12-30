@@ -167,6 +167,26 @@ allowed_mime_types = [
   "image/webp",
 ]
 
+# Free guides. Images are public; files are served through a route that checks
+# the reader is signed in. Mirrored by migrations/..._free_guides.sql.
+[storage.buckets."guide-images"]
+public = true
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/png", "image/jpeg", "image/webp"]
+
+[storage.buckets."guide-files"]
+public = false
+file_size_limit = "25MiB"
+allowed_mime_types = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-excel",
+]
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true

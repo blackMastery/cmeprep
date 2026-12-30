@@ -14,6 +14,8 @@ import {
   safeRedirectPath,
   signUpAgreementSchema,
 } from "@/lib/validation";
+import { optInToNewGuides } from "@/lib/email";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { loadStoredContent } from "@/lib/site-content";
 import { termsVersion } from "@/lib/site-content-core";
 
@@ -31,6 +33,8 @@ export type AuthValues = {
   fullName?: string;
   /** "on" when the sign-up box was ticked. */
   agreement?: string;
+  /** "on" when they asked for new guide emails. */
+  newGuides?: string;
 };
 
 export type AuthState =
@@ -111,7 +115,7 @@ export async function register(
   if (!parsed.success) {
     return {
       error: parsed.error.issues[0].message,
-      values: typed(formData, "email", "fullName", "agreement"),
+      values: typed(formData, "email", "fullName", "agreement", "newGuides"),
     };
   }
 
@@ -124,12 +128,12 @@ export async function register(
   if (!terms) {
     return {
       error: "Could not create your account. Please try again in a moment.",
-      values: typed(formData, "email", "fullName", "agreement"),
+      values: typed(formData, "email", "fullName", "agreement", "newGuides"),
     };
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signUp({
+  const { data: signedUp, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
@@ -147,8 +151,16 @@ export async function register(
   if (error) {
     return {
       error: error.message,
-      values: typed(formData, "email", "fullName", "agreement"),
+      values: typed(formData, "email", "fullName", "agreement", "newGuides"),
     };
+  }
+
+  // No identities means the address already has an account and Supabase made up
+  // the id, so there is nobody to record this for. Nothing is ever sent to an
+  // address until its owner confirms it. A failure is logged, not shown: the
+  // account exists, and Profile has the same switch.
+  if (formData.get("newGuides") === "on" && signedUp.user?.identities?.length) {
+    await optInToNewGuides(createAdminClient(), signedUp.user.id);
   }
 
   redirect(`/verify-email?email=${encodeURIComponent(parsed.data.email)}`);

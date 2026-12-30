@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { requireCronJson } from "@/lib/admin/api-auth";
 import { audit } from "@/lib/admin/audit";
 import { deliverOutbox } from "@/lib/email";
+import { EMAIL_BUDGET_MS } from "@/lib/email-core";
+import { queueDueAnnouncements } from "@/lib/guide-announcements";
 import { runNotificationScan } from "@/lib/notification-scans";
 
 /**
@@ -10,7 +12,8 @@ import { runNotificationScan } from "@/lib/notification-scans";
  * Two jobs behind one route, picked by the JSON body `{ job }` (or `?job=`
  * for a curl by hand):
  *
- *  - `deliver` (every 5 minutes): send due email_outbox rows.
+ *  - `deliver` (every 5 minutes): queue any "new guide" emails that are due,
+ *    then send due email_outbox rows.
  *  - `scan` (daily, 08:00 America/Guyana): queue the time-based reminders —
  *    access expiring, assignments due/overdue/closed, the weekly digest.
  *
@@ -33,11 +36,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "unknown_job" }, { status: 400 });
   }
 
+  // Before delivery, but never in its way: a failure here must not hold up
+  // receipts. It is retried on the next tick.
+  const startedAt = Date.now();
+  if (job === "deliver") {
+    try {
+      await queueDueAnnouncements();
+    } catch (error) {
+      console.error("guide_announcements_failed", { error });
+    }
+  }
+
   try {
     const summary =
       job === "scan"
         ? await runNotificationScan()
-        : await deliverOutbox({ source: "schedule" });
+        : await deliverOutbox({
+            source: "schedule",
+            budgetMs: EMAIL_BUDGET_MS - (Date.now() - startedAt),
+          });
     // The body is the operator readout: pg_net keeps it a few hours, and the
     // same figures go to audit_logs.
     return NextResponse.json({ job, ...summary });

@@ -221,6 +221,26 @@ guide text outside `/admin`, and it applies the PAID rule
 (`examDocumentAccessFor`) itself. Locked readers may learn that a guide
 exists, never its subtitle or text. Rules are in `lib/exam-guides-core.ts`.
 
+### Free guides
+
+Separate from exam guides: any number, optionally about one PUBLIC exam,
+written at `/admin/settings/guides` and read at `/guides` by any signed-in
+account. `free_guides` holds the id, address and email state;
+`free_guide_versions` is append-only and holds everything an admin writes, so
+nothing about a live guide changes until it is published. The address is
+fixed at the first publish. Rules are in `lib/free-guides-core.ts`.
+
+Images are stored in the Markdown as `/guide-images/<guide>/<file>` and drawn
+only by `RichText` with `imagesFor`, which accepts that guide's own uploads and
+nothing else; no other text may hold images. Videos are deliberately not
+supported. Files are private: `getFreeGuideFile` serves a student only what
+the live version lists.
+
+The "new guide" email is opt-in (`notification_preferences.new_guides`),
+because the privacy policy promises it. Publishing only sets `announce_at`;
+the five-minute email job queues the rows (`lib/guide-announcements.ts`), and
+unpublishing cancels whatever hasn't been sent.
+
 ### On-demand translation
 
 Question text is translated ONE question at a time, when a student presses

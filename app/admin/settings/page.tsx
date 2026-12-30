@@ -12,7 +12,7 @@ import {
 
 export const metadata: Metadata = { title: "Settings" };
 
-const SECTIONS: ContentPage["section"][] = ["General", "Pages", "Policies"];
+const SECTIONS: ContentPage["section"][] = ["General", "Guides", "Pages", "Policies"];
 
 export default async function AdminSettingsPage() {
   await requireAdmin();
@@ -25,7 +25,8 @@ export default async function AdminSettingsPage() {
           Settings
         </h1>
         <p className="mt-1 text-muted-foreground">
-          Edit your contact details, policies and the text on the public pages.
+          Write free guides, and edit your contact details, policies and the text on
+          the public pages.
         </p>
       </header>
 
@@ -39,6 +40,25 @@ export default async function AdminSettingsPage() {
               {section}
             </h2>
             <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+              {section === "Guides" && (
+                <li>
+                  <Link
+                    href="/admin/settings/guides"
+                    className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-secondary/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">Free guides</span>
+                      <span className="block text-sm text-muted-foreground">
+                        Guides that anyone who signs in can read.
+                      </span>
+                    </span>
+                    <ChevronRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden="true"
+                    />
+                  </Link>
+                </li>
+              )}
               {CONTENT_KEYS.filter(
                 (key) => contentPage(key).section === section
               ).map((key) => {

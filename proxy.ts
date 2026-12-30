@@ -55,6 +55,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/bookmarks") ||
     pathname.startsWith("/tutor") ||
     pathname.startsWith("/how-to") ||
+    pathname.startsWith("/guides") ||
     pathname.startsWith("/checkout") ||
     pathname.startsWith("/admin");
 

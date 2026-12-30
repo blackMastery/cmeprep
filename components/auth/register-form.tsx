@@ -54,6 +54,16 @@ export function RegisterForm() {
           <PolicyLink href="/privacy">privacy policy</PolicyLink>.
         </span>
       </label>
+      {/* Never ticked for them: the privacy policy promises they must ask. */}
+      <label className="flex items-start gap-3 text-sm leading-relaxed">
+        <input
+          type="checkbox"
+          name="newGuides"
+          defaultChecked={state?.values?.newGuides === "on"}
+          className="mt-1 size-4 shrink-0 accent-primary"
+        />
+        <span>Email me when you publish a new exam guide (optional).</span>
+      </label>
       <SubmitButton>Create account</SubmitButton>
     </form>
   );

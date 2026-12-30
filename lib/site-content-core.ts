@@ -90,7 +90,7 @@ export type ContentPage = {
   title: string;
   /** Shown on the settings index. */
   summary: string;
-  section: "General" | "Pages" | "Policies";
+  section: "General" | "Guides" | "Pages" | "Policies";
   /** Where the result can be seen. */
   path: string;
   groups: readonly ContentGroup[];
@@ -444,6 +444,22 @@ export const CONTENT_PAGES = {
       {
         title: "Notice",
         hint: "Only people who can read a guide see this.",
+        fields: {
+          title: { kind: "text", label: "Heading", max: 80 },
+          body: { kind: "markdown", label: "Text", max: 3000 },
+        },
+      },
+    ],
+  },
+  freeGuideNotice: {
+    title: "Free guide notice",
+    summary: "The note under every free guide.",
+    section: "Guides",
+    path: "/guides",
+    groups: [
+      {
+        title: "Notice",
+        hint: "Everyone who reads a free guide sees this.",
         fields: {
           title: { kind: "text", label: "Heading", max: 80 },
           body: { kind: "markdown", label: "Text", max: 3000 },

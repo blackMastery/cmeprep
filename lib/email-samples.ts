@@ -127,6 +127,13 @@ export const EMAIL_SAMPLES: { [T in EmailTemplate]: EmailPayloads[T] } = {
     weakSubjects: [{ name: "Nephrology", accuracyPct: 42 }],
     hasPlan: true,
   },
+  guide_published: {
+    guideId: "guide-1",
+    slug: "how-to-register-for-plab-1",
+    title: "How to register for PLAB 1",
+    summary: "What you need before you book, what it costs and how to choose a centre.",
+    examName: "PLAB 1",
+  },
   admin_contact_message: {
     messageId: "msg-1",
     name: "Marge Bouvier",

@@ -10,6 +10,7 @@ const AREAS = [
   { href: "/tests/new", name: "New test", what: "Start a practice test or mock exam" },
   { href: "/plan", name: "Study plan", what: "Goals for this week, based on your results" },
   { href: "/resources", name: "Resources", what: "The guide, syllabus and reference documents for your exam" },
+  { href: "/guides", name: "Guides", what: "Free guides on choosing, applying for and preparing for an exam" },
   { href: "/tutor", name: "AI tutor", what: "Ask questions about your study materials" },
   { href: "/tests", name: "History", what: "Continue a test or look back at old ones" },
   { href: "/cme", name: "CME", what: "Free courses with quizzes and certificates" },

@@ -68,6 +68,11 @@ examinations. Next.js 16 (App Router) + Supabase + Tailwind v4 + shadcn/ui.
   and earlier versions; admins see a flag when the facts were last checked
   over 90 days ago. Design: [exam-guides-spec.md](exam-guides-spec.md).
 
+- **Free guides** — written at `/admin/settings/guides` and read at `/guides`
+  by anyone signed in. Any number, optionally about one public exam, with
+  images and downloads (no videos), drafts and earlier versions. Students who
+  opt in can be emailed when one is published.
+
 - **Admin** — role-gated `/admin`: subjects CRUD with reorder and
   safe delete, question list (search, filters, pagination), question editor
   with dynamic option rows and a live student preview, publish/draft, soft

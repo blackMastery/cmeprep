@@ -145,6 +145,7 @@ export const ADMIN_HOW_TO_TOPICS = [
     summary: "Change contact details, policies and the text on public pages.",
     sections: [
       { id: "edit", label: "Edit a page" },
+      { id: "guides", label: "Write a free guide" },
       { id: "contact", label: "Change your contact details" },
       { id: "policies", label: "Change a policy" },
       { id: "undo", label: "Undo a change" },

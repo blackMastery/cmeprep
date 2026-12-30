@@ -242,3 +242,61 @@ export function examDocumentPathExamId(path: string): string | null {
   if (!isExamDocumentPath(path)) return null;
   return path.split("/")[1];
 }
+
+// ── Free guides ─────────────────────────────────────────────
+// Both buckets keep a guide's objects under its id, so deleting the guide can
+// clear its folder.
+
+export const GUIDE_IMAGE_BUCKET = "guide-images";
+export const GUIDE_FILE_BUCKET = "guide-files";
+
+/** Matches the guide-files bucket. */
+export const GUIDE_FILE_RULES = {
+  maxBytes: 25 * 1024 * 1024,
+  mimes: EXAM_DOCUMENT_RULES.mimes.filter((mime) => !mime.startsWith("image/")),
+  accept: ".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,application/pdf",
+  label: "PDF, Word, PowerPoint or Excel, up to 25 MB",
+} as const;
+
+/** What a guide's Markdown calls its images: the object's path behind this
+ * prefix, so the stored text doesn't name a server. */
+const GUIDE_IMAGE_PREFIX = "/guide-images/";
+
+const GUIDE_IMAGE_PATTERN = new RegExp(
+  `^(${UUID_SEG})\\/${UUID_SEG}-([1-9]\\d{0,4})x([1-9]\\d{0,4})\\.(png|jpg|webp)$`
+);
+
+export function guideImageSrc(path: string): string {
+  return `${GUIDE_IMAGE_PREFIX}${path}`;
+}
+
+/** An image address from a guide's text, if it is one of that guide's own
+ * uploads. The size is in the name so a page can reserve the space. */
+export function parseGuideImageSrc(
+  src: unknown,
+  guideId: string
+): { path: string; url: string; width: number; height: number } | null {
+  if (typeof src !== "string" || !src.startsWith(GUIDE_IMAGE_PREFIX)) return null;
+  const path = src.slice(GUIDE_IMAGE_PREFIX.length);
+  const match = GUIDE_IMAGE_PATTERN.exec(path);
+  if (!match || match[1] !== guideId) return null;
+  const base = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
+  return {
+    path,
+    url: `${base}/storage/v1/object/public/${GUIDE_IMAGE_BUCKET}/${path}`,
+    width: Number(match[2]),
+    height: Number(match[3]),
+  };
+}
+
+const GUIDE_FILE_PATTERN = new RegExp(
+  `^(${UUID_SEG})\\/(${UUID_SEG})\\.(pdf|docx|doc|pptx|ppt|xlsx|xls)$`
+);
+
+/** The guide and file a path names, or null if this app never made it. */
+export function parseGuideFilePath(
+  path: string
+): { guideId: string; fileId: string; ext: string } | null {
+  const match = GUIDE_FILE_PATTERN.exec(path);
+  return match && { guideId: match[1], fileId: match[2], ext: match[3] };
+}

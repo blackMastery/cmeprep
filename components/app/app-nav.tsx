@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   ListTodo,
   MessagesSquare,
+  Newspaper,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -28,6 +29,7 @@ const NAV_ITEMS: readonly SideNavItem[] = [
   { href: "/tests/new", label: "New test", icon: FilePlus2 },
   { href: "/plan", label: "Study plan", icon: ListTodo },
   { href: "/resources", label: "Resources", icon: BookMarked },
+  { href: "/guides", label: "Guides", icon: Newspaper },
   { href: "/tutor", label: "AI tutor", icon: MessagesSquare },
   { href: "/tests", label: "History", icon: History },
   { href: "/cme", label: "CME", icon: BookOpen },

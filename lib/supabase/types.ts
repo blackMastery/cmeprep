@@ -107,6 +107,52 @@ export type ExamDocument = Timestamps & {
   deleted_at: string | null;
 };
 
+/** A free guide's address and email state. What it says is in its versions. */
+export type FreeGuideRow = {
+  id: string;
+  slug: string;
+  announce_at: string | null;
+  announced_at: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+/** One saved version of a free guide. Append-only. Rules:
+ * lib/free-guides-core.ts. */
+export type FreeGuideVersionRow = {
+  guide_id: string;
+  version: number;
+  state: "draft" | "published" | "withdrawn";
+  title: string;
+  summary: string;
+  body: string;
+  exam_id: string | null;
+  checked_on: string | null;
+  files: { path: string; name: string; size: number; type: string }[];
+  created_by: string | null;
+  created_at: string;
+};
+
+/** View: one row per free guide, without its text. live_* is null when
+ * students see nothing. */
+export type FreeGuideStatusRow = {
+  guide_id: string;
+  slug: string;
+  announce_at: string | null;
+  announced_at: string | null;
+  latest_version: number;
+  latest_state: FreeGuideVersionRow["state"];
+  latest_title: string;
+  latest_exam_id: string | null;
+  live_version: number | null;
+  live_title: string | null;
+  live_summary: string | null;
+  live_exam_id: string | null;
+  live_checked_on: string | null;
+  live_at: string | null;
+  first_published_at: string | null;
+};
+
 /** One saved version of an exam's guide. Append-only; what students read is
  * decided by exam_guide_status. Rules: lib/exam-guides-core.ts. */
 export type ExamGuideRow = {
@@ -1203,6 +1249,9 @@ export type NotificationPreferences = {
   org_assignment_summary: boolean;
   /** Platform admins only (20260909000002); meaningless on other rows. */
   admin_operations: boolean;
+  /** Opt-in "new guide" emails, and when the person asked for them. */
+  new_guides: boolean;
+  new_guides_consent_at: string | null;
   /** One-click unsubscribe credential; only ever turns a category off. */
   unsubscribe_token: string;
   created_at: string;
@@ -1275,6 +1324,8 @@ export type Database = {
       exams: Table<Exam>;
       exam_documents: Table<ExamDocument>;
       exam_guide_versions: Table<ExamGuideRow>;
+      free_guides: Table<FreeGuideRow>;
+      free_guide_versions: Table<FreeGuideVersionRow>;
       specialties: Table<Specialty>;
       subjects: Table<Subject>;
       questions: Table<Question>;
@@ -1343,6 +1394,7 @@ export type Database = {
     };
     Views: {
       exam_guide_status: View<ExamGuideStatusRow>;
+      free_guide_status: View<FreeGuideStatusRow>;
       question_options_public: View<QuestionOptionPublic>;
       course_question_options_public: View<CourseQuestionOptionPublic>;
       user_stats: View<UserStats>;

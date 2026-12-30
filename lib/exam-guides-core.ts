@@ -37,7 +37,7 @@ export type GuideErrors = Partial<Record<keyof GuideContent, string>>;
 
 const DAY_MS = 86_400_000;
 
-function isRealDate(text: string): boolean {
+export function isRealDate(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
   const date = new Date(`${text}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);

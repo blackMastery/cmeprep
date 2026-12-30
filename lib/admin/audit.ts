@@ -180,7 +180,14 @@ export type AuditAction =
   // Exam guides. meta carries the version; exam_guide_versions keeps the text.
   | "exam_guide.save_draft"
   | "exam_guide.publish"
-  | "exam_guide.unpublish";
+  | "exam_guide.unpublish"
+  // Free guides (/admin/settings/guides). A delete is permanent, so its meta
+  // keeps the title.
+  | "free_guide.create"
+  | "free_guide.save_draft"
+  | "free_guide.publish"
+  | "free_guide.unpublish"
+  | "free_guide.delete";
 
 /**
  * Append an admin action to `audit_logs`.

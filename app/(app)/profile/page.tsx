@@ -72,12 +72,14 @@ export default async function ProfilePage() {
     catalog.map((exam) => [exam.id, exam.name])
   );
   // Org-admin toggles only mean something to an org admin, the platform
-  // operations one only to a platform admin; everyone else sees the four
-  // personal ones.
+  // operations one only to a platform admin; everyone else sees only
+  // the personal ones.
   const isOrgAdmin = membership?.membership.role === "admin";
   const isPlatformAdmin = user.profile.role === "admin";
   const notificationCategories = NOTIFICATION_CATEGORIES.filter(
     (category) =>
+      // Not until the database can store it, or saving the card would fail.
+      (category !== "new_guides" || preferenceRow?.new_guides !== undefined) &&
       (isOrgAdmin || !CATEGORY_LABEL[category].org) &&
       (isPlatformAdmin || !CATEGORY_LABEL[category].admin)
   ).map((category) => ({ key: category, ...CATEGORY_LABEL[category] }));

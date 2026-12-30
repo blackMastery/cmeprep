@@ -1,8 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Nodes } from "mdast";
 import { EcgDivider } from "@/components/brand/ecg-line";
+import { parseGuideImageSrc } from "@/lib/storage";
 
 /** A Markdown table cell can only hold a line break as "<br>", and raw HTML is
  * otherwise printed as text. This lets that one tag through. */
@@ -147,26 +149,48 @@ const VARIANTS: Record<Variant, Components> = {
   },
 };
 
+const guideImage = (guideId: string): Components["img"] =>
+  function GuideImage({ src, alt }) {
+    const image = parseGuideImageSrc(src, guideId);
+    if (!image) return null;
+    return (
+      <Image
+        src={image.url}
+        alt={alt ?? ""}
+        width={image.width}
+        height={image.height}
+        sizes="(max-width: 768px) 100vw, 720px"
+        className="mx-auto my-2 h-auto max-h-[80svh] w-auto max-w-full rounded-lg border border-border"
+      />
+    );
+  };
+
 /**
  * Markdown an admin writes in /admin/settings, drawn like the page it belongs
  * to; the editor's preview uses the same component. Raw HTML is never passed
  * through (no rehype-raw), and images are left out because a policy or About
- * page should not load a file from another site.
+ * page should not load a file from another site. A free guide passes its id in
+ * `imagesFor` and may show its own uploads, and nothing else.
  */
 export function RichText({
   children,
   variant,
+  imagesFor,
 }: {
   children: string;
   variant: Variant;
+  imagesFor?: string;
 }) {
+  const components = imagesFor
+    ? { ...VARIANTS[variant], img: guideImage(imagesFor) }
+    : VARIANTS[variant];
   return (
     // An About page heading brings its divider, which keeps its space above.
     <div className={variant === "page" ? undefined : "[&>:first-child]:mt-0"}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkLineBreaks]}
-        components={VARIANTS[variant]}
-        disallowedElements={["img"]}
+        components={components}
+        disallowedElements={imagesFor ? [] : ["img"]}
       >
         {children}
       </ReactMarkdown>

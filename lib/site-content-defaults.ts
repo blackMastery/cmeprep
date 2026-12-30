@@ -33,6 +33,11 @@ export const SITE_CONTENT_DEFAULTS: SiteContent = {
     body: "Fees, dates and centres change, so confirm them on the linked official page before you pay or travel.\n\nCMEQbank prediction questions are study guidance, not a guarantee. They are original practice questions on likely topics. They are not real, leaked or recalled exam questions, and nobody can know what will appear in your exam. CMEQbank is not affiliated with or endorsed by any of the organisations named in this guide.",
   },
 
+  freeGuideNotice: {
+    title: "Please note",
+    body: "This guide is general information to help you plan and study. Rules, fees and dates change, so check anything important with the official exam body before you act on it.\n\nCMEQbank is not affiliated with or endorsed by any exam body.",
+  },
+
   home: {
     badge: "New · an AI tutor that cites its sources",
     headline: "Pass your Medical Board\nand Exit Examinations",

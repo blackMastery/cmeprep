@@ -19,6 +19,22 @@ export function SettingsGuide() {
         <p>Prices and plans are not here. Change those under <PageLink href="/admin/plans">Plans</PageLink>.</p>
       </GuideSection>
 
+      <GuideSection id="guides" title="Write a free guide">
+        <p><PageLink href="/admin/settings/guides">Free guides</PageLink> can be read by anyone who signs in. An exam&apos;s paid guide is separate: write that on the exam&apos;s own page.</p>
+        <ol className={STEPS}>
+          <li>Enter a title, choose an exam if the guide is about one, and select <strong>Create draft</strong>.</li>
+          <li>Write the summary and the guide. Add pictures with the image button, because pasted ones are left out. Videos can&apos;t be added.</li>
+          <li>Add any files students should download.</li>
+          <li>Check the address. It can&apos;t change after the first publish.</li>
+          <li>Select <strong>Preview</strong>, then <strong>Publish</strong>.</li>
+        </ol>
+        <ul className={LIST}>
+          <li>Changes to a published guide stay private until you publish again.</li>
+          <li><strong>Email students when I publish</strong> works once per guide. Emails go 30 minutes later, only to people who asked for them. Unpublish the guide to stop them.</li>
+          <li>To delete a guide, unpublish it first. Deleting removes its text, earlier versions, images and files for good.</li>
+        </ul>
+      </GuideSection>
+
       <GuideSection id="contact" title="Change your contact details">
         <p>Under <strong>Contact details</strong>, change the email address, WhatsApp number or social media links. The new details appear on every page, in the policies and in the emails the site sends.</p>
         <Warning>Replies to the site&apos;s emails go to this address. Check that you can receive mail there before you save.</Warning>

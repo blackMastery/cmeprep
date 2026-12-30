@@ -13,6 +13,7 @@ import {
 } from "@/lib/exam-documents";
 import { documentKindLabel, formatFileSize } from "@/lib/exam-documents-core";
 import { listGuideStatuses } from "@/lib/exam-guides";
+import { listFreeGuidesOrNone } from "@/lib/free-guides";
 import { guideDate, guidePath } from "@/lib/exam-guides-core";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,11 +34,12 @@ export const metadata: Metadata = { title: "Resources" };
 export default async function ResourcesPage() {
   const user = await requireUser();
 
-  const [catalog, access, plans, guides] = await Promise.all([
+  const [catalog, access, plans, guides, freeGuides] = await Promise.all([
     listExamCatalog(),
     getExamDocumentAccess(user),
     listActivePlans(),
     listGuideStatuses(),
+    listFreeGuidesOrNone(user),
   ]);
 
   // visibleExamsFor keys public visibility off is_active, so active exams
@@ -72,6 +74,7 @@ export default async function ResourcesPage() {
         ? (byExam.get(exam.id) ?? []).length
         : (lockedCounts.get(exam.id) ?? 0),
       guideCheckedOn: guides.get(exam.id)?.live?.checkedOn ?? null,
+      freeGuides: freeGuides.filter((g) => g.exam?.id === exam.id).length,
     }))
     .filter((row) => row.count > 0 || row.guideCheckedOn !== null);
 
@@ -113,6 +116,7 @@ export default async function ResourcesPage() {
                 code={row.exam.code}
                 documents={row.documents}
                 guideCheckedOn={row.guideCheckedOn}
+                freeGuides={row.freeGuides}
               />
             ) : (
               <LockedExamCard
@@ -120,7 +124,9 @@ export default async function ResourcesPage() {
                 name={row.exam.name}
                 code={row.exam.code}
                 count={row.count}
+                id={row.exam.id}
                 hasGuide={row.guideCheckedOn !== null}
+                freeGuides={row.freeGuides}
                 href={planId ? `/checkout/${planId}?exam=${row.exam.id}` : null}
               />
             )
@@ -150,6 +156,7 @@ function UnlockedExamCard({
   code,
   documents,
   guideCheckedOn,
+  freeGuides,
 }: {
   id: string;
   name: string;
@@ -157,6 +164,7 @@ function UnlockedExamCard({
   documents: ExamDocumentSummary[];
   /** Null when the exam has no published guide. */
   guideCheckedOn: string | null;
+  freeGuides: number;
 }) {
   return (
     <Card className="[--card-spacing:--spacing(5)]">
@@ -223,22 +231,39 @@ function UnlockedExamCard({
             </li>
           ))}
         </ul>
+        <FreeGuidesLink examId={id} count={freeGuides} />
       </CardContent>
     </Card>
   );
 }
 
+function FreeGuidesLink({ examId, count }: { examId: string; count: number }) {
+  if (count === 0) return null;
+  return (
+    <Link
+      href={`/guides?exam=${examId}`}
+      className="inline-block text-sm text-primary underline underline-offset-2"
+    >
+      {count === 1 ? "Read the free guide" : `Read ${count} free guides`}
+    </Link>
+  );
+}
+
 function LockedExamCard({
+  id,
   name,
   code,
   count,
   hasGuide,
+  freeGuides,
   href,
 }: {
+  id: string;
   name: string;
   code: string | null;
   count: number;
   hasGuide: boolean;
+  freeGuides: number;
   href: string | null;
 }) {
   const included = [
@@ -255,6 +280,9 @@ function LockedExamCard({
             {included.join(" and ")} included with a subscription to this
             examination.
           </p>
+          <div className="mt-2 empty:hidden">
+            <FreeGuidesLink examId={id} count={freeGuides} />
+          </div>
         </div>
         {href && (
           <Button asChild>
