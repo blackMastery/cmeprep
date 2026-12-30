@@ -43,6 +43,8 @@ yarn-error.log*
 
 # client question banks — contain answer keys; never commit
 /NCLEX_*.xlsx
+/Question Banks/
+/supabase/question-banks/
 
 # typescript
 *.tsbuildinfo
