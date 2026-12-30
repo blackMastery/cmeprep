@@ -1307,6 +1307,14 @@ export type SiteContentRow = {
   created_at: string;
 };
 
+/** A "What's new" feature this person opened or dismissed. */
+export type FeatureView = {
+  user_id: string;
+  /** A key from lib/whats-new-core.ts. */
+  feature: string;
+  seen_at: string;
+};
+
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
   Row: Row;
   Insert: Insert;
@@ -1324,6 +1332,7 @@ export type Database = {
       exams: Table<Exam>;
       exam_documents: Table<ExamDocument>;
       exam_guide_versions: Table<ExamGuideRow>;
+      feature_views: Table<FeatureView>;
       free_guides: Table<FreeGuideRow>;
       free_guide_versions: Table<FreeGuideVersionRow>;
       specialties: Table<Specialty>;

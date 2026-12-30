@@ -10,6 +10,7 @@ import {
 } from "@/lib/question-reports-core";
 import { storableText } from "@/lib/storable-text";
 import { isLanguageCode } from "@/lib/translation-core";
+import { FEATURE_KEYS } from "@/lib/whats-new-core";
 import {
   REVIEW_RATING_MAX,
   REVIEW_RATING_MIN,
@@ -913,4 +914,9 @@ export const tutorFeedbackSchema = z.object({
   // Empty string means "no note": the dialog can be submitted untouched, and
   // that must not overwrite a note left on an earlier pass with "".
   note: text().trim().max(1000).optional(),
+});
+
+/** POST /api/whats-new/seen */
+export const featuresSeenSchema = z.object({
+  features: z.array(z.enum(FEATURE_KEYS)).min(1).max(FEATURE_KEYS.length),
 });

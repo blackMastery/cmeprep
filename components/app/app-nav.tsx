@@ -23,6 +23,8 @@ import {
   Sidebar,
   type SideNavItem,
 } from "@/components/side-nav";
+import { useWhatsNew } from "@/components/whats-new/whats-new-provider";
+import { FEATURES } from "@/lib/whats-new-core";
 
 const NAV_ITEMS: readonly SideNavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -56,12 +58,19 @@ const ASSIGNMENTS_ITEM: SideNavItem = {
   icon: ClipboardList,
 };
 
-function itemsFor(
+function useItems(
   role: SessionUser["profile"]["role"],
   orgAdmin: boolean,
   orgMember: boolean
 ) {
-  const items = [...NAV_ITEMS];
+  const { unseen } = useWhatsNew();
+  const newHrefs = FEATURES.filter((f) => unseen.includes(f.key)).map(
+    (f): string => f.href
+  );
+  const items: SideNavItem[] = NAV_ITEMS.map((item) => ({
+    ...item,
+    isNew: newHrefs.includes(item.href),
+  }));
   // Membership lives on org_members, not the profile — the (app) layout
   // looks it up and passes the flags down.
   if (orgMember) items.splice(2, 0, ASSIGNMENTS_ITEM);
@@ -102,9 +111,10 @@ export function AppSidebar({
   orgAdmin?: boolean;
   orgMember?: boolean;
 }) {
+  const items = useItems(user.profile.role, orgAdmin, orgMember);
   return (
     <Sidebar
-      items={itemsFor(user.profile.role, orgAdmin, orgMember)}
+      items={items}
       footer={<TrialMeter profile={user.profile} />}
     />
   );
@@ -120,9 +130,10 @@ export function MobileNav({
   orgAdmin?: boolean;
   orgMember?: boolean;
 }) {
+  const items = useItems(user.profile.role, orgAdmin, orgMember);
   return (
     <MobileNavSheet
-      items={itemsFor(user.profile.role, orgAdmin, orgMember)}
+      items={items}
       logoHref="/dashboard"
       footer={<TrialMeter profile={user.profile} />}
     />

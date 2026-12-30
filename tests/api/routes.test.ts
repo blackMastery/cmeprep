@@ -129,6 +129,7 @@ const ROUTES: [method: string, path: string, who: Person, kind: "exam" | "tutor"
   ["POST", "/api/reviews", student, "exam", { rating: 5, body: `${text}. ${text}. ${text}.`, consent: true }],
   // 503: the tutor service is switched off for these tests.
   ["POST", "/api/tutor/chat", student, "exam", { question: text }, [503]],
+  ["POST", "/api/whats-new/seen", student, "exam", { features: [text] }],
   ["POST", "/api/tutor/feedback", student, "exam", { messageId: NOWHERE, rating: "up", note: text }],
   ["POST", "/api/paypal/orders", student, "exam", { planId: NOWHERE, examId }],
   ["POST", "/api/admin/questions-import/preview", admin, "exam", { examId, objectPath: `imports/${NOWHERE}.xlsx`, kind: "standard", autoCreate: true }],
@@ -388,6 +389,7 @@ describe("fuzz: the database's own API", () => {
     "exam_documents?select=*",
     "exam_guide_versions?select=*",
     "exam_guide_status?select=*",
+    "feature_views?select=*",
     "free_guides?select=*",
     "free_guide_versions?select=*",
     "free_guide_status?select=*",

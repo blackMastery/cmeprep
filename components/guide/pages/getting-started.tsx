@@ -41,6 +41,10 @@ export function GettingStarted() {
           <strong>Assignments</strong>. The moon or sun button at the top switches
           between light and dark colours.
         </p>
+        <p>
+          A <strong>New</strong> label marks a page we added recently. It goes
+          away once you open the page.
+        </p>
       </GuideSection>
 
       <GuideSection id="dashboard" title="Dashboard">

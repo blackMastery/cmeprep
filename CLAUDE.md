@@ -296,6 +296,16 @@ unsubscribe confirm (`app/unsubscribe/[token]/actions.ts`), where the
 unguessable token is the credential and its only power is to switch one
 optional category off.
 
+### What's new
+
+`FEATURES` in `lib/whats-new-core.ts` drives the dashboard card and the "New"
+menu badges. Add an entry to announce something, delete it to stop, and never
+reuse a key. Opening the entry's page (or one under it) or dismissing the card
+writes `feature_views` through `/api/whats-new/seen`. Accounts created after an
+entry's `releasedAt` never see it. `getUnseenFeatures` runs in the app layout,
+so it must stay cheap and never throw; if a page can be empty, check there
+that it has something to show.
+
 ### Timing
 
 `tests.expires_at` is set server-side at creation; the client countdown only

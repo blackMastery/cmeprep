@@ -40,6 +40,7 @@ import { WeakAreas } from "@/components/dashboard/weak-areas";
 import { PastTests } from "@/components/dashboard/past-tests";
 import { AccountPanel } from "@/components/dashboard/account-panel";
 import { ExpiryBanners } from "@/components/subscriptions/expiry-banners";
+import { WhatsNewCard } from "@/components/whats-new/whats-new-card";
 import { ReviewBanner } from "@/components/app/review-banner";
 import { hasReviewed } from "@/lib/site-reviews";
 import {
@@ -218,6 +219,8 @@ export default async function DashboardPage() {
         })()}
 
       <ExpiryBanners subscriptions={subscriptions} />
+
+      <WhatsNewCard />
 
       {/* Last in the banner stack: an invite, an org-access notice or an
           expiry warning all matter more than a nudge. The client decides only

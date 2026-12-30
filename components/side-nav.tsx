@@ -23,6 +23,8 @@ export type SideNavItem = {
   icon: LucideIcon;
   /** Attention count rendered as a destructive pill; hidden at 0/undefined. */
   badge?: number;
+  /** Marks a feature this person hasn't opened yet. */
+  isNew?: boolean;
 };
 
 /**
@@ -53,7 +55,7 @@ export function SideNavLinks({
 
   return (
     <>
-      {items.map(({ href, label, icon: Icon, badge }) => {
+      {items.map(({ href, label, icon: Icon, badge, isNew }) => {
         const active = href === current;
         return (
           <Link
@@ -70,6 +72,11 @@ export function SideNavLinks({
           >
             <Icon className="size-4 shrink-0" aria-hidden />
             {label}
+            {isNew && (
+              <span className="ml-auto rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                New
+              </span>
+            )}
             {badge !== undefined && badge > 0 && (
               <span
                 className="ml-auto rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-white"

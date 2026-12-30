@@ -7,7 +7,9 @@ import { AppChrome } from "@/components/app/app-chrome";
 import { AppSidebar } from "@/components/app/app-nav";
 import { TutorWidgetProvider } from "@/components/tutor/tutor-widget-provider";
 import { TutorWidget } from "@/components/tutor/tutor-widget";
+import { WhatsNewProvider } from "@/components/whats-new/whats-new-provider";
 import { tutorApiUrl } from "@/lib/tutor";
+import { getUnseenFeatures } from "@/lib/whats-new";
 
 /**
  * Nothing behind auth belongs in an index. A crawler only ever sees the
@@ -30,7 +32,10 @@ export default async function AppLayout({
 }) {
   const user = await requireUser();
   // Nav flags only — pages that ACT on org status run their own guards.
-  const membership = await getOrgMembership(user.id);
+  const [membership, unseenFeatures] = await Promise.all([
+    getOrgMembership(user.id),
+    getUnseenFeatures(user),
+  ]);
   const orgAdmin = membership?.membership.role === "admin";
   const orgMember = membership !== null;
   const orgBrand = membership
@@ -49,22 +54,24 @@ export default async function AppLayout({
   // not cost a query on every authenticated page; it fetches on first open.
   return (
     <TutorWidgetProvider available={tutorApiUrl() !== null}>
-      <div className="flex min-h-svh flex-col [--app-header-h:--spacing(16)]">
-        <AppChrome>
-          <AppHeader
-            user={user}
-            orgAdmin={orgAdmin}
-            orgMember={orgMember}
-            orgBrand={orgBrand}
-          />
-        </AppChrome>
-        <div className="flex flex-1">
+      <WhatsNewProvider initial={unseenFeatures}>
+        <div className="flex min-h-svh flex-col [--app-header-h:--spacing(16)]">
           <AppChrome>
-            <AppSidebar user={user} orgAdmin={orgAdmin} orgMember={orgMember} />
+            <AppHeader
+              user={user}
+              orgAdmin={orgAdmin}
+              orgMember={orgMember}
+              orgBrand={orgBrand}
+            />
           </AppChrome>
-          <main className="min-w-0 flex-1">{children}</main>
+          <div className="flex flex-1">
+            <AppChrome>
+              <AppSidebar user={user} orgAdmin={orgAdmin} orgMember={orgMember} />
+            </AppChrome>
+            <main className="min-w-0 flex-1">{children}</main>
+          </div>
         </div>
-      </div>
+      </WhatsNewProvider>
       <TutorWidget />
     </TutorWidgetProvider>
   );
