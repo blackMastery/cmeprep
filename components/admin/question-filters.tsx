@@ -17,13 +17,17 @@ export const SELECT_CLASS =
 export function QuestionFilters({
   hierarchy,
   basePath = "/admin/questions",
+  hash,
 }: {
   hierarchy: ExamHierarchy[];
   /** The list URL this form filters — /admin and /org/content share it. */
   basePath?: string;
+  /** Element id to land on, when the list isn't at the top of its page. */
+  hash?: string;
 }) {
   const sp = useSearchParams();
   const get = (k: string) => sp.get(k) ?? "";
+  const target = hash ? `${basePath}#${hash}` : basePath;
 
   const specialties = hierarchy.flatMap((exam) =>
     exam.specialties.map((s) => ({ ...s, examName: exam.name }))
@@ -31,8 +35,11 @@ export function QuestionFilters({
 
   return (
     <form
+      // The fields are uncontrolled, so without a new key Reset would clear
+      // the URL and leave the old values showing.
+      key={sp.toString()}
       method="get"
-      action={basePath}
+      action={target}
       className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3"
     >
       <div className="relative min-w-48 flex-1">
@@ -163,7 +170,7 @@ export function QuestionFilters({
         Filter
       </Button>
       <Button variant="ghost" size="sm" type="button" asChild>
-        <Link href={basePath}>Reset</Link>
+        <Link href={target}>Reset</Link>
       </Button>
     </form>
   );

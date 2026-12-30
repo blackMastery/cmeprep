@@ -929,6 +929,9 @@ function revalidateQuestions() {
   revalidatePath("/admin/questions/cases/[id]", "page");
   // Subject counts are derived from questions, so they go stale too.
   revalidatePath("/admin/subjects");
+  // An exam's page lists its questions, and the exam list counts them.
+  revalidatePath("/admin/exams");
+  revalidatePath("/admin/exams/[id]", "page");
   // The org storefront renders the same rows; refresh both unconditionally.
   revalidatePath("/org/content");
   revalidatePath("/org/content/questions");

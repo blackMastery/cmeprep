@@ -8,31 +8,46 @@ import type { GuideLabel } from "@/lib/exam-guides-core";
 import { createExam } from "@/app/admin/exams/actions";
 import type { AdminState } from "@/app/admin/subjects/actions";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { FormMessage } from "@/components/auth/form-parts";
 import { AdminSubmit } from "@/components/admin/form-parts";
+import { ExamFilters } from "@/components/admin/exam-filters";
 import { GuideBadge } from "@/components/admin/guide-badge";
 import { ExamReorderButtons } from "@/components/admin/exam-detail";
 
-type ExamCard = TaxonomyCard & { guide: GuideLabel };
+type ExamCard = TaxonomyCard & {
+  guide: GuideLabel;
+  /** Place in the whole list, not on this page. */
+  isFirst: boolean;
+  isLast: boolean;
+};
 
 /**
- * The index is a summary board: each card says what an exam holds and links
- * to its detail page. Renaming, deleting and specialty editing all live in
- * /admin/exams/[id] — a grid of inline forms stopped being readable once the
- * cards had to carry counts as well.
+ * The index is a summary table: each row says what an exam holds and links to
+ * its detail page. Renaming, deleting and specialty editing all live in
+ * /admin/exams/[id] — inline forms stopped being readable once the list had
+ * to carry counts as well.
  */
-export function ExamManager({ exams }: { exams: ExamCard[] }) {
+export function ExamManager({
+  exams,
+  filtered,
+  hasExams,
+}: {
+  /** The current page of matches. */
+  exams: ExamCard[];
+  filtered: boolean;
+  hasExams: boolean;
+}) {
   const [createState, createAction] = useActionState<AdminState, FormData>(
     createExam,
     null
@@ -68,105 +83,102 @@ export function ExamManager({ exams }: { exams: ExamCard[] }) {
         </CardContent>
       </Card>
 
+      {hasExams && <ExamFilters />}
+
       {exams.length === 0 ? (
         <Card>
           <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No exams yet. Add one above — specialties and subjects all live
-            under an exam.
+            {hasExams
+              ? "No exams match these filters."
+              : "No exams yet. Add one above — specialties and subjects all live under an exam."}
           </CardContent>
         </Card>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
-          {exams.map((exam, index) => (
-            <li key={exam.id} className="flex">
-              <ExamSummaryCard
-                exam={exam}
-                isFirst={index === 0}
-                isLast={index === exams.length - 1}
-              />
-            </li>
-          ))}
-        </ul>
+        <Card className="py-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Exam</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Guide</TableHead>
+                <TableHead className="text-right">Specialties</TableHead>
+                <TableHead className="text-right">Subjects</TableHead>
+                <TableHead className="text-right">Questions</TableHead>
+                {/* A move swaps with the next exam in the full list, which a
+                    filter may be hiding, so it would look like nothing
+                    happened. */}
+                {!filtered && <TableHead>Order</TableHead>}
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {exams.map((exam) => (
+                <ExamRow key={exam.id} exam={exam} canReorder={!filtered} />
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       )}
     </div>
   );
 }
 
-function ExamSummaryCard({
+function ExamRow({
   exam,
-  isFirst,
-  isLast,
+  canReorder,
 }: {
   exam: ExamCard;
-  isFirst: boolean;
-  isLast: boolean;
+  canReorder: boolean;
 }) {
   const href = `/admin/exams/${exam.id}`;
 
   return (
-    <Card className="relative flex-1 transition-shadow [--card-spacing:--spacing(5)] hover:ring-2 hover:ring-primary/30 focus-within:ring-2 focus-within:ring-primary/30">
-      <CardHeader>
-        <CardTitle className="font-display text-lg">
-          {/* Stretched link: the whole card is the target, but the reorder
-              buttons sit above it so they stay clickable. */}
-          <Link href={href} className="after:absolute after:inset-0">
-            {exam.name}
-          </Link>
-        </CardTitle>
-        <CardDescription className="flex flex-wrap items-center gap-2">
-          {exam.code ? (
-            <Badge variant="outline" className="font-mono">
-              {exam.code}
-            </Badge>
-          ) : (
-            <span className="text-xs">No code set</span>
-          )}
-          {/* Only the exception is worth a badge — "on sale" is the norm. */}
-          {!exam.is_active && <Badge variant="secondary">Not for sale</Badge>}
-          <GuideBadge label={exam.guide} />
-        </CardDescription>
-        <CardAction className="relative z-10">
+    <TableRow>
+      <TableCell className="min-w-40 max-w-64 whitespace-normal">
+        <Link href={href} className="font-medium hover:underline">
+          {exam.name}
+        </Link>
+        {exam.code && (
+          <p className="font-mono text-xs text-muted-foreground">{exam.code}</p>
+        )}
+      </TableCell>
+      <TableCell>
+        <Badge variant={exam.is_active ? "default" : "secondary"}>
+          {exam.is_active ? "On sale" : "Not for sale"}
+        </Badge>
+      </TableCell>
+      <TableCell>
+        <GuideBadge label={exam.guide} />
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {exam.specialtyCount.toLocaleString("en-US")}
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {exam.subjectCount.toLocaleString("en-US")}
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {exam.questionCount.toLocaleString("en-US")}
+      </TableCell>
+      {canReorder && (
+        <TableCell>
           <ExamReorderButtons
             table="exams"
             id={exam.id}
-            isFirst={isFirst}
-            isLast={isLast}
+            isFirst={exam.isFirst}
+            isLast={exam.isLast}
           />
-        </CardAction>
-      </CardHeader>
-
-      <CardContent>
-        <dl className="grid grid-cols-3 gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-center">
-          <Stat label="Specialties" value={exam.specialtyCount} />
-          <Stat label="Subjects" value={exam.subjectCount} />
-          <Stat label="Questions" value={exam.questionCount} />
-        </dl>
-      </CardContent>
-
-      <CardFooter className="justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {exam.specialtyCount === 0
-            ? "Add a specialty to start filing content."
-            : exam.questionCount === 0
-              ? "No questions filed under this exam yet."
-              : "Ready for tests."}
-        </p>
-        <Button variant="outline-muted" size="sm" className="relative z-10" asChild>
-          <Link href={href}>
+        </TableCell>
+      )}
+      <TableCell className="text-right">
+        <Button variant="outline-muted" size="sm" asChild>
+          <Link href={href} aria-label={`Manage ${exam.name}`}>
             Manage
             <ArrowRight data-icon="inline-end" />
           </Link>
         </Button>
-      </CardFooter>
-    </Card>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <dt className="text-[0.7rem] text-muted-foreground">{label}</dt>
-      <dd className="font-display text-lg tabular-nums">{value}</dd>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }

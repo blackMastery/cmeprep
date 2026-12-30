@@ -40,10 +40,13 @@ const TYPE_LABEL: Record<string, string> = {
 export function QuestionsTable({
   rows,
   basePath = "/admin/questions",
+  showExam = true,
 }: {
   rows: QuestionListRow[];
   /** Question-detail URL prefix — /admin and /org/content share this table. */
   basePath?: string;
+  /** Off on an exam's own page, where every row would say the same. */
+  showExam?: boolean;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
@@ -125,6 +128,7 @@ export function QuestionsTable({
           <li key={row.id}>
             <QuestionCard
               basePath={basePath}
+              showExam={showExam}
               row={row}
               selected={selected.has(row.id)}
               onSelect={toggle}
@@ -150,7 +154,7 @@ export function QuestionsTable({
                   />
                 </TableHead>
                 <TableHead>Question</TableHead>
-                <TableHead>Exam</TableHead>
+                {showExam && <TableHead>Exam</TableHead>}
                 <TableHead>Subject</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Options</TableHead>
@@ -162,6 +166,7 @@ export function QuestionsTable({
               {rows.map((row) => (
                 <QuestionRow
                   basePath={basePath}
+                  showExam={showExam}
                   key={row.id}
                   row={row}
                   selected={selected.has(row.id)}
@@ -182,11 +187,13 @@ function QuestionCard({
   selected,
   onSelect,
   basePath,
+  showExam,
 }: {
   row: QuestionListRow;
   selected: boolean;
   onSelect: (id: string, checked: boolean) => void;
   basePath: string;
+  showExam: boolean;
 }) {
   return (
     <Card className={cn("[--card-spacing:--spacing(4)]", row.deleted_at && "opacity-60")}>
@@ -202,7 +209,7 @@ function QuestionCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          {row.examName && <span>{row.examName}</span>}
+          {showExam && row.examName && <span>{row.examName}</span>}
           <CaseBadge row={row} linked={basePath === "/admin/questions"} />
           <span>
             {row.subjectName} · {row.specialtyName}
@@ -298,11 +305,13 @@ function QuestionRow({
   selected,
   onSelect,
   basePath,
+  showExam,
 }: {
   row: QuestionListRow;
   selected: boolean;
   onSelect: (id: string, checked: boolean) => void;
   basePath: string;
+  showExam: boolean;
 }) {
   return (
     <TableRow
@@ -313,7 +322,9 @@ function QuestionRow({
         <SelectCheckbox row={row} selected={selected} onSelect={onSelect} />
       </TableCell>
 
-      <TableCell className="max-w-sm">
+      {/* TableCell is nowrap by default, which would stop the two-line clamp
+          and push the actions out of view. */}
+      <TableCell className="min-w-56 max-w-sm whitespace-normal">
         <Link
           href={`${basePath}/${row.id}`}
           className="line-clamp-2 font-medium hover:text-primary"
@@ -323,9 +334,11 @@ function QuestionRow({
         <CaseBadge row={row} linked={basePath === "/admin/questions"} />
       </TableCell>
 
-      <TableCell className="whitespace-nowrap text-sm">
-        {row.examName}
-      </TableCell>
+      {showExam && (
+        <TableCell className="whitespace-nowrap text-sm">
+          {row.examName}
+        </TableCell>
+      )}
 
       <TableCell className="whitespace-nowrap text-sm">
         <span className="block">{row.subjectName}</span>

@@ -14,7 +14,14 @@ import { SELECT_CLASS } from "@/components/admin/question-filters";
  * slice of the data at 100 per page, so the only honest landing spot is the
  * first page of the new size.
  */
-export function PageSizeSelect({ value }: { value: number }) {
+export function PageSizeSelect({
+  value,
+  hash,
+}: {
+  value: number;
+  /** Element id to land on, when the list isn't at the top of its page. */
+  hash?: string;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const sp = useSearchParams();
@@ -26,7 +33,9 @@ export function PageSizeSelect({ value }: { value: number }) {
     if (Number(next) === DEFAULT_PAGE_SIZE) qs.delete("perPage");
     else qs.set("perPage", next);
     const s = qs.toString();
-    router.push(s ? `${pathname}?${s}` : pathname);
+    router.push(
+      `${pathname}${s ? `?${s}` : ""}${hash ? `#${hash}` : ""}`
+    );
   };
 
   return (

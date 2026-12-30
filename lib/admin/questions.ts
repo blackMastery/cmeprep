@@ -146,6 +146,9 @@ export async function listQuestions(filters: QuestionListFilters): Promise<{
         { count: "exact" }
       )
       .order("updated_at", { ascending: false, nullsFirst: false })
+      // Imported questions share one timestamp; without a tie-breaker a row
+      // can repeat on two pages and another never show.
+      .order("id")
       .range(from, from + pageSize - 1),
     filters
   );

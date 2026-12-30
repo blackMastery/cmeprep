@@ -2,13 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { getExam } from "@/lib/admin/taxonomy";
+import { questionFiltersForExam } from "@/lib/admin/question-filters-core";
+import { listQuestions } from "@/lib/admin/questions";
+import { getExam, listHierarchy } from "@/lib/admin/taxonomy";
 import { listExamDocumentsForAdmin } from "@/lib/exam-documents";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ExamDetail } from "@/components/admin/exam-detail";
 import { GuideBadge } from "@/components/admin/guide-badge";
+import { PageSizeSelect } from "@/components/admin/page-size-select";
+import { QuestionFilters } from "@/components/admin/question-filters";
+import { QuestionsTable } from "@/components/admin/questions-table";
+import { Pager } from "@/components/pager";
 import { listGuideStatuses } from "@/lib/exam-guides";
 import {
   guideDate,
@@ -27,17 +33,20 @@ export async function generateMetadata(
 export default async function AdminExamPage(
   props: PageProps<"/admin/exams/[id]">
 ) {
-  const { id } = await props.params;
-  const exam = await getExam(id);
+  const [{ id }, sp] = await Promise.all([props.params, props.searchParams]);
+  const [exam, hierarchy] = await Promise.all([getExam(id), listHierarchy()]);
+  // This exam with its subjects, which getExam leaves out.
+  const tree = hierarchy.find((e) => e.id === id);
 
-  if (!exam) notFound();
+  if (!exam || !tree) notFound();
 
   // ExamDetail is a Client Component, so the documents are read here — the
   // table is service-role only and requireAdmin() already ran in the layout
   // and is re-run by every action the card posts to.
-  const [documents, guides] = await Promise.all([
+  const [documents, guides, questions] = await Promise.all([
     listExamDocumentsForAdmin(exam.id),
     listGuideStatuses(),
+    listQuestions(questionFiltersForExam(sp, tree)),
   ]);
   const guide = guides.get(exam.id);
 
@@ -70,8 +79,15 @@ export default async function AdminExamPage(
         </div>
         <p className="mt-1 text-muted-foreground">
           {exam.specialties.length} specialt
-          {exam.specialties.length === 1 ? "y" : "ies"} · {questionCount}{" "}
-          question{questionCount === 1 ? "" : "s"} filed under this exam.
+          {exam.specialties.length === 1 ? "y" : "ies"} · {" "}
+          <a
+            href="#questions"
+            className="underline underline-offset-4 hover:text-foreground"
+          >
+            {questionCount.toLocaleString("en-US")} question
+            {questionCount === 1 ? "" : "s"}
+          </a>{" "}
+          filed under this exam.
         </p>
       </header>
 
@@ -105,6 +121,47 @@ export default async function AdminExamPage(
         documents={documents}
         hasGuide={guide !== undefined}
       />
+
+      {/* scroll-mt clears the sticky admin header. */}
+      <section
+        id="questions"
+        aria-labelledby="questions-heading"
+        className="mt-10 scroll-mt-20"
+      >
+        <h2 id="questions-heading" className="font-display text-xl">
+          Questions
+        </h2>
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">
+          {questions.total.toLocaleString("en-US")} question
+          {questions.total === 1 ? "" : "s"} matching.
+        </p>
+
+        <QuestionFilters
+          hierarchy={[tree]}
+          basePath={`/admin/exams/${exam.id}`}
+          hash="questions"
+        />
+
+        <div className="mt-6">
+          <QuestionsTable rows={questions.rows} showExam={false} />
+        </div>
+
+        {questions.total > 0 && (
+          <Pager
+            page={questions.page}
+            pageSize={questions.pageSize}
+            pageCount={questions.pageCount}
+            total={questions.total}
+            shown={questions.rows.length}
+            params={sp}
+            basePath={`/admin/exams/${exam.id}`}
+            hash="questions"
+            sizeControl={
+              <PageSizeSelect value={questions.pageSize} hash="questions" />
+            }
+          />
+        )}
+      </section>
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   escapeLike,
   one,
   parsePage,
+  questionFiltersForExam,
   questionFiltersFromSearchParams,
 } from "@/lib/admin/question-filters-core";
 
@@ -56,5 +57,37 @@ describe("filter values the database would refuse", () => {
     const f = questionFiltersFromSearchParams({ exam: "abc", subject: "1'", q: "chest\u0000 pain" });
     expect(f).toMatchObject({ examId: undefined, subjectId: undefined, search: "chest pain" });
     expect(questionFiltersFromSearchParams({ q: "\u0000" }).search).toBeUndefined();
+  });
+});
+
+describe("questionFiltersForExam", () => {
+  const id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+  const exam = {
+    id: id(1),
+    specialties: [{ id: id(2), subjects: [{ id: id(3) }] }],
+  };
+
+  it("fixes the exam and keeps its own specialty and subject", () => {
+    expect(
+      questionFiltersForExam(
+        { exam: id(9), specialty: id(2), subject: id(3), page: "2" },
+        exam
+      )
+    ).toMatchObject({
+      examId: id(1),
+      specialtyId: id(2),
+      subjectId: id(3),
+      page: 2,
+    });
+  });
+
+  it("ignores a specialty or subject from another exam", () => {
+    expect(
+      questionFiltersForExam({ specialty: id(8), subject: id(9) }, exam)
+    ).toMatchObject({
+      examId: id(1),
+      specialtyId: undefined,
+      subjectId: undefined,
+    });
   });
 });

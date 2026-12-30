@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { Exam, Specialty, Subject } from "@/lib/supabase/types";
 
@@ -91,7 +92,7 @@ function rollUp(subjects: readonly SubjectWithCount[]): TaxonomyCounts {
 
 export type ExamCard = Exam & TaxonomyCounts & { specialtyCount: number };
 
-/** Exam summaries for the index page's cards. */
+/** Exam summaries for the index page's table. */
 export async function listExamCards(): Promise<ExamCard[]> {
   const hierarchy = await listHierarchy();
 
@@ -163,8 +164,13 @@ export type ExamHierarchy = Exam & {
  *
  * `orgId` narrows to one org's private bank (the /org/content surfaces);
  * omitted = every exam, org banks included, for platform admins.
+ *
+ * cache(): counting reads every question, and one page can need the hierarchy
+ * for its title, its body and its filters.
  */
-export async function listHierarchy(orgId?: string): Promise<ExamHierarchy[]> {
+export const listHierarchy = cache(async function listHierarchy(
+  orgId?: string
+): Promise<ExamHierarchy[]> {
   const admin = createAdminClient();
 
   let examsQuery = admin.from("exams").select("*").order("position").order("name");
@@ -185,7 +191,7 @@ export async function listHierarchy(orgId?: string): Promise<ExamHierarchy[]> {
         subjects: subjects.filter((s) => s.specialty_id === sp.id),
       })),
   }));
-}
+});
 
 export type SubjectOption = {
   id: string;

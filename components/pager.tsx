@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
  * the current searchParams (minus `page`, which is dropped when 1 for clean
  * URLs). Number row collapses to "Page X of Y" below sm. `sizeControl` is
  * the admin lists' rows-per-page picker, rendered on the footer's right.
+ * `hash` is for a list part-way down a page: links land on it, not the top.
  */
 export function Pager({
   page,
@@ -17,6 +18,7 @@ export function Pager({
   basePath,
   params,
   sizeControl,
+  hash,
 }: {
   page: number;
   pageCount: number;
@@ -26,6 +28,7 @@ export function Pager({
   basePath: string;
   params: Record<string, string | string[] | undefined>;
   sizeControl?: React.ReactNode;
+  hash?: string;
 }) {
   // A page beyond the end (stale link after deletes) renders an empty list;
   // navigate relative to the real last page so Previous recovers.
@@ -41,7 +44,7 @@ export function Pager({
     }
     if (p > 1) qs.set("page", String(p));
     const s = qs.toString();
-    return s ? `${basePath}?${s}` : basePath;
+    return `${basePath}${s ? `?${s}` : ""}${hash ? `#${hash}` : ""}`;
   };
 
   return (

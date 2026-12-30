@@ -97,6 +97,37 @@ export function questionFiltersFromSearchParams(
 }
 
 /**
+ * The filters for one exam's own question list. The exam is fixed by the page,
+ * and a specialty or subject from another exam is ignored: the narrowest level
+ * wins in the query, so it would list the other exam's questions here.
+ */
+export function questionFiltersForExam(
+  sp: SearchParamsLike,
+  exam: {
+    id: string;
+    specialties: readonly {
+      id: string;
+      subjects: readonly { id: string }[];
+    }[];
+  }
+): QuestionListFilters {
+  const filters = questionFiltersFromSearchParams(sp);
+  const { specialtyId, subjectId } = filters;
+  return {
+    ...filters,
+    examId: exam.id,
+    specialtyId: exam.specialties.some((s) => s.id === specialtyId)
+      ? specialtyId
+      : undefined,
+    subjectId: exam.specialties.some((s) =>
+      s.subjects.some((subject) => subject.id === subjectId)
+    )
+      ? subjectId
+      : undefined,
+  };
+}
+
+/**
  * Query string carrying every list filter except the paging keys — the export
  * link. Page size is a screen concern; the export always takes every match.
  */
