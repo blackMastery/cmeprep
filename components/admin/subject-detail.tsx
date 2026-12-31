@@ -5,10 +5,12 @@ import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import type { SubjectDetail as SubjectDetailData } from "@/lib/admin/taxonomy";
 import {
   deleteSubject,
+  purgeSubjectQuestions,
   reorder,
   renameSubject,
   type AdminState,
 } from "@/app/admin/subjects/actions";
+import { subjectDeleteBlocker } from "@/lib/admin/subject-delete-core";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -71,33 +73,50 @@ function DangerZone({ subject }: { subject: SubjectDetailData }) {
     null
   );
 
-  // Soft-deleted questions keep their FK, so they block the delete exactly
-  // like live ones do. Count both or the button lies.
-  const attached = subject.questionCount + subject.deletedCount;
-  const blocked = attached > 0;
+  const [purgeState, purgeAction] = useActionState<AdminState, FormData>(
+    purgeSubjectQuestions,
+    null
+  );
+
+  const deleted = subject.deletedCount;
+  const blocker = subjectDeleteBlocker(subject.questionCount, deleted);
 
   return (
     <Card className="[--card-spacing:--spacing(5)]">
       <CardContent className="space-y-3">
         <h2 className="font-display text-lg">Delete this subject</h2>
         <p className="text-sm text-muted-foreground">
-          {blocked
-            ? `${subject.name} still has ${attached} question${
-                attached === 1 ? "" : "s"
-              } filed under it${
-                subject.deletedCount > 0
-                  ? ` (${subject.deletedCount} of them deleted — those are kept so past papers stay intact)`
-                  : ""
-              }. Move or delete them first.`
-            : "This subject is empty, so deleting it loses nothing else."}
+          {blocker ??
+            "This subject is empty, so deleting it loses nothing else."}
         </p>
+        {/* Outside the form below, which goes once nothing is left to purge. */}
+        <FormMessage error={purgeState?.error} success={purgeState?.success} />
+        {deleted > 0 && (
+          <form action={purgeAction}>
+            <input type="hidden" name="id" value={subject.id} />
+            <ConfirmSubmit
+              variant="outline"
+              size="sm"
+              title={`Permanently delete ${
+                deleted === 1 ? "the deleted question" : "deleted questions"
+              } in "${subject.name}"?`}
+              confirmLabel="Permanently delete"
+              irreversible
+              description="This removes the subject's deleted questions for good, with their options and answers. Any that students have used are kept, so past papers stay intact."
+            >
+              <Trash2 data-icon="inline-start" />
+              Permanently delete {deleted.toLocaleString("en-US")} deleted
+              question{deleted === 1 ? "" : "s"}
+            </ConfirmSubmit>
+          </form>
+        )}
         <FormMessage error={deleteState?.error} />
         <form action={deleteAction}>
           <input type="hidden" name="id" value={subject.id} />
           <ConfirmSubmit
             variant="destructive"
             size="sm"
-            disabled={blocked}
+            disabled={blocker !== null}
             triggerLabel={`Delete ${subject.name}`}
             title={`Delete "${subject.name}"?`}
             confirmLabel="Delete subject"

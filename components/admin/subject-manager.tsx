@@ -6,16 +6,16 @@ import { ArrowRight, Plus } from "lucide-react";
 import type { SubjectWithCount } from "@/lib/admin/taxonomy";
 import { createSubject, type AdminState } from "@/app/admin/subjects/actions";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { FormMessage } from "@/components/auth/form-parts";
 import { AdminSubmit } from "@/components/admin/form-parts";
 import { SubjectReorderButtons } from "@/components/admin/subject-detail";
@@ -64,23 +64,37 @@ export function SubjectManager({
           </CardContent>
         </Card>
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2">
-          {subjects.map((subject, index) => (
-            <li key={subject.id} className="flex">
-              <SubjectSummaryCard
-                subject={subject}
-                isFirst={index === 0}
-                isLast={index === subjects.length - 1}
-              />
-            </li>
-          ))}
-        </ul>
+        <Card className="py-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Subject</TableHead>
+                <TableHead className="text-right">Questions</TableHead>
+                <TableHead className="text-right">Deleted</TableHead>
+                <TableHead>Order</TableHead>
+                <TableHead>
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {subjects.map((subject, index) => (
+                <SubjectRow
+                  key={subject.id}
+                  subject={subject}
+                  isFirst={index === 0}
+                  isLast={index === subjects.length - 1}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       )}
     </div>
   );
 }
 
-function SubjectSummaryCard({
+function SubjectRow({
   subject,
   isFirst,
   isLast,
@@ -92,70 +106,40 @@ function SubjectSummaryCard({
   const href = `/admin/subjects/${subject.id}`;
 
   return (
-    <Card className="relative flex-1 transition-shadow [--card-spacing:--spacing(5)] hover:ring-2 hover:ring-primary/30 focus-within:ring-2 focus-within:ring-primary/30">
-      <CardHeader>
-        <CardTitle className="font-display text-lg">
-          {/* Stretched link: the whole card is the target, but the reorder
-              buttons sit above it so they stay clickable. */}
-          <Link href={href} className="after:absolute after:inset-0">
-            {subject.name}
-          </Link>
-        </CardTitle>
-        <CardDescription className="text-xs">
-          {subject.questionCount === 0
-            ? "No questions yet"
-            : `${subject.questionCount} question${subject.questionCount === 1 ? "" : "s"}`}
-        </CardDescription>
-        <CardAction className="relative z-10">
-          <SubjectReorderButtons id={subject.id} isFirst={isFirst} isLast={isLast} />
-        </CardAction>
-      </CardHeader>
-
-      <CardContent>
-        <dl className="grid grid-cols-2 gap-2 rounded-lg bg-muted/50 px-3 py-2.5 text-center">
-          <Stat label="Questions" value={subject.questionCount} />
-          <Stat label="Deleted" value={subject.deletedCount} muted />
-        </dl>
-      </CardContent>
-
-      <CardFooter className="justify-between gap-2">
-        <p className="text-xs text-muted-foreground">
-          {subject.questionCount === 0
-            ? "Add a question to file it here."
-            : "Ready for tests."}
-        </p>
-        <Button variant="outline-muted" size="sm" className="relative z-10" asChild>
-          <Link href={href}>
+    <TableRow>
+      <TableCell className="min-w-40 max-w-64 whitespace-normal">
+        <Link href={href} className="font-medium hover:underline">
+          {subject.name}
+        </Link>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {subject.questionCount.toLocaleString("en-US")}
+      </TableCell>
+      {/* Shown because deleted questions still block deleting the subject. */}
+      <TableCell
+        className={
+          subject.deletedCount === 0
+            ? "text-right text-muted-foreground tabular-nums"
+            : "text-right tabular-nums"
+        }
+      >
+        {subject.deletedCount.toLocaleString("en-US")}
+      </TableCell>
+      <TableCell>
+        <SubjectReorderButtons
+          id={subject.id}
+          isFirst={isFirst}
+          isLast={isLast}
+        />
+      </TableCell>
+      <TableCell className="text-right">
+        <Button variant="outline-muted" size="sm" asChild>
+          <Link href={href} aria-label={`Manage ${subject.name}`}>
             Manage
             <ArrowRight data-icon="inline-end" />
           </Link>
         </Button>
-      </CardFooter>
-    </Card>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  muted = false,
-}: {
-  label: string;
-  value: number;
-  muted?: boolean;
-}) {
-  return (
-    <div>
-      <dt className="text-[0.7rem] text-muted-foreground">{label}</dt>
-      <dd
-        className={
-          muted && value === 0
-            ? "font-display text-lg text-muted-foreground tabular-nums"
-            : "font-display text-lg tabular-nums"
-        }
-      >
-        {value}
-      </dd>
-    </div>
+      </TableCell>
+    </TableRow>
   );
 }

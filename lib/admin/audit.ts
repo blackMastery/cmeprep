@@ -20,6 +20,8 @@ export type AuditAction =
   | "question.bulk_unpublish"
   | "question.bulk_delete"
   | "question.bulk_restore"
+  // Permanent, unlike bulk_delete: meta.ids is the only trace left.
+  | "question.bulk_purge"
   | "question.image.remove"
   | "option.correctness_change"
   | "case.create"

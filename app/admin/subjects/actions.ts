@@ -5,6 +5,11 @@ import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/lib/admin/audit";
+import { purgeDeletedQuestions } from "@/lib/admin/question-purge";
+import {
+  purgeResult,
+  subjectDeleteBlocker,
+} from "@/lib/admin/subject-delete-core";
 import { nextPosition } from "@/lib/admin/taxonomy";
 import { subjectSchema, uuid } from "@/lib/validation";
 
@@ -21,29 +26,6 @@ function revalidateSubjects() {
 /** Postgres unique_violation. */
 const UNIQUE_VIOLATION = "23505";
 const FK_VIOLATION = "23503";
-
-/**
- * Explain a blocked delete precisely.
- *
- * The confusing case is a subject that looks empty but still can't be
- * deleted, because soft-deleted questions keep their foreign key. Saying
- * "still has 1 question" when the UI shows none is maddening, so name the
- * deleted ones explicitly.
- */
-function blockedMessage(total: number, live: number): string {
-  const deleted = total - live;
-  const move = "Move or delete them first.";
-
-  if (live === 0 && deleted > 0) {
-    return `That subject has no live questions, but ${deleted} deleted question${deleted === 1 ? "" : "s"} still reference${deleted === 1 ? "s" : ""} it. Deleted questions are kept so past papers stay intact, so the subject can't be removed.`;
-  }
-
-  if (deleted > 0) {
-    return `That subject still has ${live} question${live === 1 ? "" : "s"} (plus ${deleted} deleted). ${move}`;
-  }
-
-  return `That subject still has ${total} question${total === 1 ? "" : "s"}. ${move}`;
-}
 
 /**
  * Every action calls requireAdmin() as its FIRST statement, outside any
@@ -171,9 +153,9 @@ export async function deleteSubject(
     .is("deleted_at", null)
     .eq("subject_id", id.data);
 
-  if ((count ?? 0) > 0) {
-    return { error: blockedMessage(count ?? 0, liveCount ?? 0) };
-  }
+  const live = liveCount ?? 0;
+  const blocker = subjectDeleteBlocker(live, (count ?? 0) - live);
+  if (blocker) return { error: blocker };
 
   const { error } = await admin.from("subjects").delete().eq("id", id.data);
   if (error) {
@@ -195,6 +177,44 @@ export async function deleteSubject(
       ? `/admin/subjects?specialty=${parent.specialty_id}`
       : "/admin/subjects"
   );
+}
+
+/**
+ * Permanently delete the subject's soft-deleted questions that no student has
+ * used. This is the only way to empty a subject so that it, its specialty and
+ * its exam can be deleted.
+ */
+export async function purgeSubjectQuestions(
+  _prev: AdminState,
+  formData: FormData
+): Promise<AdminState> {
+  const user = await requireAdmin();
+
+  const id = uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: "Unknown subject." };
+
+  const { purgedIds, kept, failed } = await purgeDeletedQuestions(id.data);
+
+  // Even after a failure: earlier batches are already gone for good.
+  if (purgedIds.length > 0) {
+    await audit(user.id, "question.bulk_purge", null, {
+      subjectId: id.data,
+      ids: purgedIds,
+      count: purgedIds.length,
+      kept,
+    });
+    revalidateSubjects();
+    revalidatePath("/admin/questions");
+    revalidatePath("/admin/questions/[id]", "page");
+    revalidatePath("/admin/exams/[id]", "page");
+  }
+
+  if (failed) {
+    return {
+      error: `Could not finish. ${purgedIds.length} permanently deleted so far. Try again.`,
+    };
+  }
+  return purgeResult(purgedIds.length, kept);
 }
 
 /** Swap position with the neighbour in the given direction. Subjects only — they order within their specialty. */

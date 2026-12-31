@@ -328,7 +328,11 @@ string regex — never `parseFloat`. Known gaps: [payments-backlog.md](payments-
 
 All admin mutations go through `audit()` (`lib/admin/audit.ts`) with a typed
 action name; bulk operations write one summary row, not one per item. Deletes
-are soft (`deleted_at`) so past papers stay intact. The bulk question importer
+are soft (`deleted_at`) so past papers stay intact. The one permanent question
+delete is on a subject's page (`lib/admin/question-purge.ts`): it removes
+soft-deleted questions no student has used, so the subject can be deleted. A
+new table that references questions must be added to its `HISTORY_TABLES`.
+The bulk question importer
 reduces an .xlsx to a cell matrix at the server boundary
 (`lib/admin/import.ts`) and does everything else in `import-core.ts`, so
 preview and commit cannot drift; `IMPORT_ROW_CAP`, `CHUNK_SIZE` and the routes'
