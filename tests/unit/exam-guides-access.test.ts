@@ -113,6 +113,8 @@ describe("getExamGuideFor", () => {
     expect(await read("student", [sub(RETIRED)], RETIRED)).toBe("open");
     db.textReads = 0;
     expect(await read("student", [sub(PLAB)], RETIRED)).toBe("missing");
+    expect(await read("trial", [], RETIRED)).toBe("missing");
+    expect(await read("admin", [], RETIRED)).toBe("missing");
   });
 
   it("shows a private exam only to that organisation", async () => {

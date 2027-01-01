@@ -97,6 +97,8 @@ export type DownloadableDocument = {
   examId: string;
   /** The owning exam's private-bank org, or null for the public catalog. */
   examOrgId: string | null;
+  /** Whether the owning exam is for sale. */
+  examIsActive: boolean;
   filePath: string;
   fileName: string;
   /** Reported, not filtered on — see the note on the function below. */
@@ -136,7 +138,7 @@ export async function getExamDocumentForDownload(
   // right about on the path that hands out the bytes.
   const { data: exam } = await admin
     .from("exams")
-    .select("org_id")
+    .select("org_id, is_active")
     .eq("id", doc.exam_id)
     .maybeSingle();
   if (!exam) return null;
@@ -145,6 +147,7 @@ export async function getExamDocumentForDownload(
     id: doc.id,
     examId: doc.exam_id,
     examOrgId: exam.org_id,
+    examIsActive: exam.is_active,
     filePath: doc.file_path,
     fileName: doc.file_name,
     isPublished: doc.is_published,

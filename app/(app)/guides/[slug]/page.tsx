@@ -62,7 +62,7 @@ async function NextStep({ user, exam }: { user: SessionUser; exam: GuideExam }) 
   ]);
   const plan = upsellPlan(plans);
   // Only public exams can be linked, so there is no organisation to check.
-  const paid = canAccessExam(access, { id: exam.id, orgId: null });
+  const paid = canAccessExam(access, { ...exam, orgId: null });
   const hasPaidGuide = Boolean(paidGuides.get(exam.id)?.live);
   const ending = guideEnding(exam, paid, plan !== null && plan !== undefined);
 

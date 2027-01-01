@@ -407,6 +407,16 @@ describe("fuzz: the database's own API", () => {
     }
   });
 
+  it("hides an exam that is not for sale from everyone who doesn't hold it", async () => {
+    // The fixture exam is not for sale; only the student has a subscription.
+    const paths = [`exams?select=id&id=eq.${examId}`, `subjects?select=id&id=eq.${subjectId}`, `questions?select=id&subject_id=eq.${subjectId}`];
+    for (const path of paths) {
+      const as = (who: Person) => supabase("GET", `/rest/v1/${path}`, undefined, { key: PUBLISHABLE_KEY, token: who.token });
+      expect((await as(stranger)).data, path).toEqual([]);
+      expect((await as(student)).data, path).not.toEqual([]);
+    }
+  });
+
   it("shows nobody else's papers, and lets nobody change their own", async () => {
     const id = await paper("exam");
     const as = (who: Person, method: string, path: string, body?: unknown) =>

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SessionUser } from "@/lib/auth";
+import type { ExamAccess } from "@/lib/entitlements-core";
 
 /** What reaches a reader: the live version only, and no private exam's name. */
 const GUIDE = "a0000000-0000-4000-8000-000000000001";
@@ -26,7 +27,12 @@ const db = vi.hoisted(() => ({
   error: null as null | { code: string; message: string },
 }));
 
+const reader = vi.hoisted(() => ({ access: null as unknown }));
+
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/entitlements", () => ({
+  getExamDocumentAccess: async () => reader.access,
+}));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
     from: (table: string) => {
@@ -51,7 +57,10 @@ const { getFreeGuide, getFreeGuideFile, listFreeGuides, listFreeGuidesOrNone } =
 
 const as = (role: string) => ({ id: "u", profile: { role } }) as unknown as SessionUser;
 
+const NO_ACCESS: ExamAccess = { kind: "none", org: null };
+
 beforeEach(() => {
+  reader.access = NO_ACCESS;
   db.error = null;
   db.tables = {
     exams: [
@@ -85,6 +94,17 @@ describe("reading free guides", () => {
   it("never names a private exam", async () => {
     db.tables.free_guide_status = [status(GUIDE, "live", { live_exam_id: PRIVATE })];
     expect(JSON.stringify(await listFreeGuides(as("student")))).not.toContain("Secret");
+  });
+
+  it("names an exam that is not for sale only to people who hold it", async () => {
+    db.tables.exams = [{ id: EXAM, name: "PLAB 1", is_active: false, org_id: null }];
+    const [guide] = await listFreeGuides(as("student"));
+    expect(guide.title).toBe("Live title");
+    expect(guide.exam).toBeNull();
+    reader.access = { kind: "all", reason: "admin", org: null } satisfies ExamAccess;
+    expect((await listFreeGuides(as("admin")))[0].exam).toBeNull();
+    reader.access = { kind: "scoped", examIds: [EXAM], org: null } satisfies ExamAccess;
+    expect((await listFreeGuides(as("student")))[0].exam?.name).toBe("PLAB 1");
   });
 
   it("acts as if there are none before the migration, and on Resources after a failure", async () => {

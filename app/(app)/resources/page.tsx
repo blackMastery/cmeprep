@@ -48,7 +48,7 @@ export default async function ResourcesPage() {
   const exams = visibleExamsFor(catalog, access);
   const unlockedIds = new Set(
     exams
-      .filter((exam) => canAccessExam(access, { id: exam.id, orgId: exam.orgId }))
+      .filter((exam) => canAccessExam(access, exam))
       .map((exam) => exam.id)
   );
 

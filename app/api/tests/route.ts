@@ -279,8 +279,8 @@ export async function POST(request: Request) {
   }
 
   // ── Entitlement: a paid plan buys ONE exam. This is the hard block — the
-  // wizard only renders locks. Trial users pass (they may practise any exam);
-  // the quota below is their limiter. Checked BEFORE the trial claim, so a
+  // wizard only renders locks. Trial users pass for any exam on sale; the
+  // quota below is their limiter. Checked BEFORE the trial claim, so a
   // blocked request never burns a credit. The exam row is fetched for its
   // org_id: private banks are members-only and the admin client bypasses the
   // RLS that would otherwise enforce that wall.
@@ -288,11 +288,18 @@ export async function POST(request: Request) {
     examAccessFrom(admin, user.id, user.profile.role),
     admin
       .from("exams")
-      .select("id, org_id, scoring_profile")
+      .select("id, org_id, is_active, scoring_profile")
       .eq("id", examId)
       .maybeSingle(),
   ]);
-  if (!exam || !canAccessExam(access, { id: exam.id, orgId: exam.org_id })) {
+  if (
+    !exam ||
+    !canAccessExam(access, {
+      id: exam.id,
+      orgId: exam.org_id,
+      isActive: exam.is_active,
+    })
+  ) {
     // Default copy assumes a personal purchase is the fix. When the block is
     // org-shaped — an assignment (the ORG chose this exam), or the caller's
     // own org's private bank — say what the org's billing state actually is

@@ -174,7 +174,7 @@ export async function setExamAvailability(
   return {
     success: isActive
       ? `${before.name} is now offered at checkout.`
-      : `${before.name} is no longer offered at checkout.`,
+      : `${before.name} is now hidden from everyone who hasn't bought it.`,
   };
 }
 

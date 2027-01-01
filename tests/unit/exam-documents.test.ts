@@ -212,8 +212,12 @@ const may = (
   role: Parameters<typeof examDocumentAccessFor>[0],
   subs: SubscriptionScope[],
   orgCtx: OrgGrantContext | null,
-  exam: { id: string; orgId: string | null }
-) => canAccessExam(examDocumentAccessFor(role, subs, orgCtx, NOW), exam);
+  exam: { id: string; orgId: string | null; isActive?: boolean }
+) =>
+  canAccessExam(examDocumentAccessFor(role, subs, orgCtx, NOW), {
+    isActive: true,
+    ...exam,
+  });
 
 const publicExam = (id: string) => ({ id, orgId: null });
 
@@ -257,9 +261,13 @@ describe("examDocumentAccessFor", () => {
     ).toBe(false);
   });
 
-  it("keeps admins unrestricted so they can QA what they publish", () => {
+  // The download route lets admins past this check, for the /admin links.
+  it("gives admins every exam on sale, but no hidden or private one", () => {
     expect(may("admin", [], null, publicExam(EXAM_A))).toBe(true);
-    expect(may("admin", [], null, { id: EXAM_B, orgId: ORG_2 })).toBe(true);
+    expect(
+      may("admin", [], null, { ...publicExam(EXAM_A), isActive: false })
+    ).toBe(false);
+    expect(may("admin", [], null, { id: EXAM_B, orgId: ORG_2 })).toBe(false);
   });
 
   it("covers an org member for the exams their org bought", () => {

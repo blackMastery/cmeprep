@@ -1431,9 +1431,8 @@ export type Database = {
       is_assignment_target: { Args: { assignment: string }; Returns: boolean };
       is_department_member: { Args: { dept: string }; Returns: boolean };
       assignment_org: { Args: { assignment: string }; Returns: string | null };
-      exam_is_visible: { Args: { exam: string }; Returns: boolean };
-      specialty_is_visible: { Args: { specialty: string }; Returns: boolean };
-      subject_is_visible: { Args: { subject: string }; Returns: boolean };
+      readable_exam_ids: { Args: Record<string, never>; Returns: string[] };
+      readable_subject_ids: { Args: Record<string, never>; Returns: string[] };
       course_is_visible: { Args: { course: string }; Returns: boolean };
       course_lesson_visible: { Args: { lesson: string }; Returns: boolean };
       analytics_recompute_question_stats: {

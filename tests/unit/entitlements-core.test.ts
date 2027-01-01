@@ -141,8 +141,8 @@ describe("examAccessFor", () => {
       examIds: [EXAM_B],
       org: { orgId: ORG_1, examIds: [EXAM_A], allAccess: false },
     });
-    expect(canAccessExam(access, { id: EXAM_A, orgId: null })).toBe(true);
-    expect(canAccessExam(access, { id: EXAM_B, orgId: null })).toBe(true);
+    expect(canAccessExam(access, { id: EXAM_A, orgId: null, isActive: true })).toBe(true);
+    expect(canAccessExam(access, { id: EXAM_B, orgId: null, isActive: true })).toBe(true);
   });
 
   it("drops the rider once grace has run out, falling back to personal rows", () => {
@@ -240,7 +240,7 @@ describe("orgExamAllowed", () => {
     ).toBe(true);
   });
 
-  it("lets members and platform admins into their org's bank", () => {
+  it("lets members into their org's bank, but not platform admins", () => {
     expect(orgExamAllowed(MEMBER_ACCESS, ORG_1)).toBe(true);
     // The bank rides on ANY granting row — which exams were bought is
     // irrelevant to bank access.
@@ -252,7 +252,7 @@ describe("orgExamAllowed", () => {
     ).toBe(true);
     expect(
       orgExamAllowed({ kind: "all", reason: "admin", ...NO_ORG }, ORG_1)
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("never lets public breadth cross an org wall", () => {
@@ -267,7 +267,20 @@ describe("orgExamAllowed", () => {
 });
 
 describe("canAccessExam", () => {
-  const publicExam = (id: string) => ({ id, orgId: null });
+  const publicExam = (id: string) => ({ id, orgId: null, isActive: true });
+
+  it("opens an exam that is not for sale only to people who hold it", () => {
+    const withdrawn = { ...publicExam(EXAM_A), isActive: false };
+    const open = (access: ExamAccess) => canAccessExam(access, withdrawn);
+    expect(open({ kind: "all", reason: "trial", ...NO_ORG })).toBe(false);
+    expect(open({ kind: "all", reason: "admin", ...NO_ORG })).toBe(false);
+    expect(open({ kind: "scoped", examIds: [EXAM_B], ...NO_ORG })).toBe(false);
+    expect(open({ kind: "none", ...NO_ORG })).toBe(false);
+
+    expect(open({ kind: "scoped", examIds: [EXAM_A], ...NO_ORG })).toBe(true);
+    expect(open({ kind: "all", reason: "legacy", ...NO_ORG })).toBe(true);
+    expect(open(MEMBER_ACCESS)).toBe(true);
+  });
 
   it("passes everything public for all-access", () => {
     expect(
@@ -305,7 +318,8 @@ describe("canAccessExam", () => {
   });
 
   it("opens a private bank to its own org only, whatever was bought", () => {
-    const orgExam = { id: EXAM_A, orgId: ORG_1 };
+    // Private banks are created not for sale; that must not close them.
+    const orgExam = { id: EXAM_A, orgId: ORG_1, isActive: false };
     expect(canAccessExam(MEMBER_ACCESS, orgExam)).toBe(true);
     expect(
       canAccessExam(
@@ -368,14 +382,14 @@ describe("visibleExamsFor", () => {
     ).toEqual([live]);
   });
 
-  it("shows admins everything, retired and org banks included", () => {
+  it("shows admins only what is on sale — the rest is in /admin", () => {
     expect(
       visibleExamsFor([...catalog, orgExam], {
         kind: "all",
         reason: "admin",
         ...NO_ORG,
       })
-    ).toEqual([...catalog, orgExam]);
+    ).toEqual([live]);
   });
 
   it("keeps a retired exam the buyer actually owns", () => {

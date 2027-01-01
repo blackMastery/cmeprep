@@ -246,8 +246,8 @@ function AvailabilityRow({ exam }: { exam: ExamWithSpecialties }) {
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
             {exam.is_active
-              ? "Students can buy access to this exam."
-              : "Hidden from checkout. Anyone who already bought it keeps full access until their subscription ends."}
+              ? "Students can see this exam and buy access to it."
+              : "Hidden everywhere outside the admin area. Anyone who already bought it keeps full access until their subscription ends."}
           </p>
         </div>
 

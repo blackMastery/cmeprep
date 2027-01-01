@@ -78,7 +78,8 @@ export function orgAccessOf(
 /**
  * Branch order is load-bearing:
  *
- *  1. admin  — staff must be able to QA every exam.
+ *  1. admin  — staff can use every exam that is on sale; the rest they QA
+ *              in /admin (canAccessExam applies that).
  *  2. trial  — trial users may practise ANY exam; the trial QUOTA is their
  *              limiter, not the taxonomy. Checked BEFORE the scoped branch so
  *              a trial user who has just bought one exam is never narrowed by
@@ -124,18 +125,17 @@ export function examAccessFor(
 
 /**
  * May this access touch an exam owned by `examOrgId`? Stated ONCE: private
- * banks are for their own org's members (and platform admins, for QA) —
- * no breadth of PUBLIC access ever crosses an org wall. RLS enforces the
- * same rule in the database; this is the app-layer twin for pages that
- * render locks. The bank rides on ANY granting row (grace included), not on
- * which exams were bought.
+ * banks are for their own org's members. No breadth of PUBLIC access ever
+ * crosses an org wall, a platform admin's included. RLS enforces the member
+ * rule in the database (but lets admins read, for /admin); this is the
+ * app-layer twin for pages that render locks. The bank rides on ANY granting
+ * row (grace included), not on which exams were bought.
  */
 export function orgExamAllowed(
   access: ExamAccess,
   examOrgId: string | null
 ): boolean {
   if (examOrgId === null) return true;
-  if (access.kind === "all" && access.reason === "admin") return true;
   return access.org?.orgId === examOrgId;
 }
 
@@ -153,11 +153,35 @@ function orgCoversExam(
   return access.org.allAccess || access.org.examIds.includes(exam.id);
 }
 
-export function canAccessExam(
-  access: ExamAccess,
-  exam: { id: string; orgId: string | null }
-): boolean {
+/**
+ * An exam as the access rules see it. `isActive` is required so that no
+ * caller can forget the sale gate: leaving it out is a type error.
+ */
+export type ExamScope = { id: string; orgId: string | null; isActive: boolean };
+
+/**
+ * Was this exam paid for, by the user or their org? This is what keeps an
+ * exam open after it is withdrawn from sale. Trial and admin breadth don't
+ * count: neither bought anything. A grandfathered all-access row does, since
+ * it bought the whole catalogue.
+ */
+function holdsExam(access: ExamAccess, exam: ExamScope): boolean {
+  return (
+    (access.kind === "scoped" && access.examIds.includes(exam.id)) ||
+    (access.kind === "all" && access.reason === "legacy") ||
+    orgCoversExam(access, exam)
+  );
+}
+
+/**
+ * The one gate for using an exam outside /admin. A public exam that is not
+ * for sale is open only to people who hold it, so admins QA it in /admin and
+ * trial users never reach it. Private banks are never sold, so is_active says
+ * nothing about them and membership decides.
+ */
+export function canAccessExam(access: ExamAccess, exam: ExamScope): boolean {
   if (!orgExamAllowed(access, exam.orgId)) return false;
+  if (exam.orgId === null && !exam.isActive) return holdsExam(access, exam);
   return (
     access.kind === "all" ||
     (access.kind === "scoped" && access.examIds.includes(exam.id)) ||
@@ -185,7 +209,7 @@ export function canAccessExam(
  *    orgCoversExam keep working untouched. An org member reads the documents
  *    for the exams their org bought, and for their org's own private bank.
  *
- * Admins keep full breadth: they have to be able to QA what they publish.
+ * Admins stay admins: they have to be able to QA what they publish.
  */
 export function examDocumentAccessFor(
   role: UserRole,
@@ -226,35 +250,19 @@ export function maxQuestionsFor(consumesTrial: boolean, requested: number): numb
 }
 
 /**
- * Which exams to LIST in the practice wizard once retired ones exist.
- *
- * Not the same question as canAccessExam: a retired exam stays visible to
- * everyone whose access names it — they paid for it — and to admins, who
- * need to QA what they are about to publish. It is hidden from trial users
- * and from students who never bought it, because the wizard lists locked
- * exams as the upsell and dangling something no longer for sale is a dead
- * end. Trials are `kind: "all"` here, hence the explicit reason check.
+ * Which exams to LIST outside /admin: everything on sale (locked ones are
+ * the upsell), plus whatever this person can already use. An exam that is not
+ * for sale therefore appears only to people who hold it, and not to admins,
+ * who see it in /admin.
  */
-export function visibleExamsFor<
-  T extends { id: string; isActive: boolean; orgId: string | null },
->(exams: readonly T[], access: ExamAccess): T[] {
-  if (access.kind === "all" && access.reason === "admin") return [...exams];
-
-  return exams.filter((exam) => {
-    // Private banks: membership decides, never the storefront — is_active
-    // is a checkout concept and org exams are not sold.
-    if (exam.orgId !== null) return orgExamAllowed(access, exam.orgId);
-
-    return (
-      exam.isActive ||
-      (access.kind === "scoped" && access.examIds.includes(exam.id)) ||
-      // A grandfathered all-access row bought the whole catalogue, retired
-      // entries included; ditto an org comp row, and a retired exam the org
-      // BOUGHT stays visible to its members — they paid for it.
-      (access.kind === "all" && access.reason === "legacy") ||
-      orgCoversExam(access, exam)
-    );
-  });
+export function visibleExamsFor<T extends ExamScope>(
+  exams: readonly T[],
+  access: ExamAccess
+): T[] {
+  return exams.filter(
+    (exam) =>
+      (exam.orgId === null && exam.isActive) || canAccessExam(access, exam)
+  );
 }
 
 /**

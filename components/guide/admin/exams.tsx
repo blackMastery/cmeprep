@@ -53,7 +53,8 @@ export function ExamsGuide() {
       </GuideSection>
 
       <GuideSection id="sale" title="Put it on sale or withdraw it">
-        <p>Under <strong>Availability</strong>, select <strong>Offer at checkout</strong> to sell the exam, or <strong>Withdraw from sale</strong> to stop. People who already paid keep their access until it ends.</p>
+        <p>Under <strong>Availability</strong>, select <strong>Offer at checkout</strong> to sell the exam, or <strong>Withdraw from sale</strong> to stop.</p>
+        <p>An exam that is not for sale appears only in the admin area. You won&apos;t see it in <strong>New test</strong> or on other student pages either. People who already paid keep seeing it until their access ends.</p>
       </GuideSection>
 
       <GuideSection id="remove" title="Rename, reorder or delete">

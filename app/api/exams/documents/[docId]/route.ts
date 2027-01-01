@@ -73,16 +73,19 @@ export async function GET(
   // allowance and does not buy the syllabus. canAccessExam then applies the
   // org private-bank wall using the exam's own org_id, which the lookup above
   // reads explicitly because this client bypasses the RLS that would
-  // otherwise enforce that wall.
+  // otherwise enforce that wall. Admins skip it: the exam page in /admin links
+  // here, and they check documents before the exam goes on sale.
   const access = await examDocumentAccessFrom(
     admin,
     user.id,
     user.profile.role
   );
   if (
+    user.profile.role !== "admin" &&
     !canAccessExam(access, {
       id: document.examId,
       orgId: document.examOrgId,
+      isActive: document.examIsActive,
     })
   ) {
     return NextResponse.json(

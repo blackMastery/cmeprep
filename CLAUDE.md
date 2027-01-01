@@ -92,6 +92,20 @@ and does the DB/network work. Put business rules in the core module so vitest
 can cover them, and keep each rule stated exactly once — the cores cross-import
 rather than restate (e.g. entitlements defers to `isEffectivelyActive`).
 
+### Exams that are not for sale
+
+A public exam with `exams.is_active = false` appears only in `/admin`, plus to
+people who hold it: a live subscription to it, an all-access row, or their org's
+purchase. Trial users and admins don't hold anything, so neither sees it on a
+student page. `canAccessExam` (using) and `visibleExamsFor` (listing) in
+`lib/entitlements-core.ts` are the only statement of this, and both need
+`isActive`. `listExamCatalog` still returns hidden exams so receipts can name
+them, so never render it unfiltered. Private banks are never sold and ignore
+the flag: members of that org see them, platform admins only in `/admin`.
+RLS (`readable_exam_ids()`) is the backstop and is looser on purpose: a past
+purchase or a test already taken keeps an exam readable, so receipts and past
+papers still work.
+
 ### Correctness never reaches the browser mid-exam
 
 `question_options` is revoked from client roles; students read

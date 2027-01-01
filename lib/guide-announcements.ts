@@ -91,6 +91,8 @@ async function queueOne(
       .select("name")
       .eq("id", guide.live_exam_id)
       .is("org_id", null)
+      // An exam that isn't for sale is never named to everyone.
+      .eq("is_active", true)
       .maybeSingle();
     examName = data?.name ?? null;
   }

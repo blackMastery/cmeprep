@@ -149,7 +149,7 @@ export default async function DashboardPage() {
       ? null
       : catalog
           .filter((exam) =>
-            canAccessExam(access, { id: exam.id, orgId: exam.orgId })
+            canAccessExam(access, exam)
           )
           .map((exam) => exam.name);
 

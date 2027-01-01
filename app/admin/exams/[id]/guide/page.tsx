@@ -39,7 +39,7 @@ export default async function AdminExamGuidePage(
   if (!uuid().safeParse(id).success) notFound();
   const { data: exam } = await createAdminClient()
     .from("exams")
-    .select("id, name")
+    .select("id, name, is_active")
     .eq("id", id)
     .maybeSingle();
   if (!exam) notFound();
@@ -86,7 +86,8 @@ export default async function AdminExamGuidePage(
                 : "Published, with newer changes that students can't see yet."}
           </p>
         </div>
-        {live && (
+        {/* The student page hides an exam that isn't for sale, even from admins. */}
+        {live && exam.is_active && (
           <Button variant="outline" size="sm" asChild>
             <a href={guidePath(exam.id)} target="_blank" rel="noopener noreferrer">
               View published guide

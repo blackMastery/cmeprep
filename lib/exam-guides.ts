@@ -94,7 +94,7 @@ export async function getExamGuideFor(
   const exam = visibleExamsFor(catalog, access).find((e) => e.id === examId);
   const live = statuses.get(examId)?.live;
   if (!exam || !live) return null;
-  if (!canAccessExam(access, { id: exam.id, orgId: exam.orgId })) {
+  if (!canAccessExam(access, exam)) {
     return { access: "locked", exam };
   }
 

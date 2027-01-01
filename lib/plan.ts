@@ -69,7 +69,7 @@ export async function listPlanExams(
   return {
     access,
     exams: catalog.filter((exam) =>
-      canAccessExam(access, { id: exam.id, orgId: exam.orgId })
+      canAccessExam(access, exam)
     ),
   };
 }

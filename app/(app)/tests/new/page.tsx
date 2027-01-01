@@ -81,7 +81,7 @@ export default async function NewTestPage(props: PageProps<"/tests/new">) {
       subjectCount: exam.subjectCount,
       questionCount: exam.questionCount,
       locked:
-        !canAccessExam(access, { id: exam.id, orgId: exam.orgId }) ||
+        !canAccessExam(access, exam) ||
         (quotaExhausted &&
           consumesTrialCredit(user.profile.role, access, {
             id: exam.id,

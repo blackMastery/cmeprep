@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { SessionUser } from "@/lib/auth";
+import { getExamDocumentAccess } from "@/lib/entitlements";
+import { canAccessExam } from "@/lib/entitlements-core";
 import { guideTableMissing } from "@/lib/exam-guides";
 import {
   byFirstPublished,
@@ -78,13 +80,18 @@ export async function loadFreeGuideStatuses(): Promise<{
 export async function listFreeGuides(
   reader: SessionUser
 ): Promise<FreeGuideSummary[]> {
-  // Every signed-in account may read them, so nothing here depends on whose.
-  void reader;
-  const [{ rows }, exams] = await Promise.all([
+  // Every signed-in account may read every guide. Only the exam's name depends
+  // on the reader: one that isn't for sale is named only to people who hold it.
+  const [{ rows }, exams, access] = await Promise.all([
     loadFreeGuideStatuses(),
     listGuideExams(),
+    getExamDocumentAccess(reader),
   ]);
-  const examById = new Map(exams.map((exam) => [exam.id, exam]));
+  const examById = new Map(
+    exams
+      .filter((exam) => exam.isActive || canAccessExam(access, { ...exam, orgId: null }))
+      .map((exam) => [exam.id, exam])
+  );
   return rows
     .flatMap((row) =>
       row.live_version === null || row.first_published_at === null
@@ -95,7 +102,8 @@ export async function listFreeGuides(
             version: row.live_version,
             title: row.live_title ?? "",
             summary: row.live_summary ?? "",
-            // A private exam isn't in the list, so its name can't get out.
+            // A private or hidden exam isn't in the list, so its name can't
+            // get out.
             exam: examById.get(row.live_exam_id ?? "") ?? null,
             checkedOn: row.live_checked_on ?? "",
             updatedAt: row.live_at ?? row.first_published_at,
